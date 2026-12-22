@@ -5,7 +5,7 @@
 import { execFile } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readdirSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { devNull, homedir } from 'node:os'
+import { homedir } from 'node:os'
 import { delimiter, dirname, join, parse } from 'node:path'
 import { promisify } from 'node:util'
 import { projectRoot, samePath } from './tools.js'
@@ -33,6 +33,9 @@ function checkGit() {
 
 function onDisk(path) { try { return lstatSync(path) } catch { return undefined } }
 
+/** Git for Windows knows this name, but not the one Node uses there. */
+const NOTHING = '/dev/null'
+
 export class Snapshots {
   constructor(cwd, { dshHome, limits = {} }) {
     this.root = projectRoot(cwd)
@@ -52,11 +55,11 @@ export class Snapshots {
   git(args, { input, index = this.index } = {}) {
     const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.toUpperCase().startsWith('GIT_')))
     Object.assign(env, {
-      GIT_DIR: this.dir, GIT_WORK_TREE: this.root, GIT_INDEX_FILE: index, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: devNull, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C',
+      GIT_DIR: this.dir, GIT_WORK_TREE: this.root, GIT_INDEX_FILE: index, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: NOTHING, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C',
       GIT_AUTHOR_NAME: 'dsh', GIT_AUTHOR_EMAIL: 'dsh@localhost', GIT_COMMITTER_NAME: 'dsh', GIT_COMMITTER_EMAIL: 'dsh@localhost',
     })
     return new Promise((done, fail) => {
-      const child = execFile('git', ['-c', 'core.hooksPath=' + devNull, '-c', 'core.quotePath=false', '-c', 'gc.auto=0', '-c', 'core.longpaths=true', ...args],
+      const child = execFile('git', ['-c', 'core.hooksPath=' + NOTHING, '-c', 'core.quotePath=false', '-c', 'gc.auto=0', '-c', 'core.longpaths=true', ...args],
         { cwd: this.root, env, maxBuffer: 256 * 1024 * 1024, timeout: this.limits.timeoutMs, windowsHide: true }, (error, stdout, stderr) => {
           if (!error) return done(stdout)
           fail(error.killed ? new SnapshotError('it took too long', '花的时间太长') : new SnapshotError(`git ${args[0]} failed: ${String(stderr || error.message).trim().slice(0, 300)}`))
