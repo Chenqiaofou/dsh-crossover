@@ -3,6 +3,7 @@
 One picture per feature, in light and dark, in English and Chinese. The buttons look like the real ones.
 Without animation (reduced motion) every picture shows its result.
 """
+import math
 from pathlib import Path
 
 OUT = Path(__file__).resolve().parent.parent / 'docs'
@@ -268,62 +269,261 @@ def writing(c, lang):
     return k.svg(k.t('A rough sentence. A click on /polish makes it polite, a click on /translate turns it into Spanish.', '一句随手写的话。点 /polish 变得体，点 /translate 变成英文。'))
 
 
-# ---------- where everything is ----------
-def hero(c, lang):
-    k = Card(c, lang, 17, h=560)
+# ---------- the film: one take, the camera follows the mouse ----------
+# How it moves: show the whole window first, push in once, stay close and pan with the mouse, pull back at the end.
+# The camera eases like a dolly (sine), the mouse never freezes, and the frame holds still while there is something to read.
+def sine(t): return .5 - .5 * math.cos(math.pi * min(1, max(0, t)))
+
+
+class Shots:
+    """Camera positions: (start, end, x, y, zoom). x and y are the point of the window in the middle of the frame."""
+
+    def __init__(self, first, shots, stage):
+        self.stage, self.first, self.list, at = stage, first, [], first
+        for n, (a, b, x, y, z) in enumerate(shots):
+            until = shots[n + 1][0] if n + 1 < len(shots) else b
+            creep = 1.035 if n + 1 < len(shots) else 1
+            self.list.append((a, b, at, (x, y, z), until, creep))
+            at = (x, y, z * creep)
+
+    def at(self, t):
+        now = self.first
+        for a, b, p, q, until, creep in self.list:
+            if t < a: return now
+            if t < b:
+                e = sine((t - a) / (b - a))
+                z = p[2] * (q[2] / p[2]) ** e
+                # Zooming towards a fixed point looks like a push, not like a slide.
+                w = e if abs(q[2] / p[2] - 1) < .02 else (1 - p[2] / z) / (1 - p[2] / q[2])
+                far = math.hypot(q[0] - p[0], q[1] - p[1])
+                lift = 1 - min(.13, far / 2600) * math.sin(math.pi * e) if abs(q[2] / p[2] - 1) < .3 else 1
+                return p[0] + (q[0] - p[0]) * w, p[1] + (q[1] - p[1]) * w, z * lift
+            now = (q[0], q[1], q[2] * creep ** sine((t - b) / max(.01, until - b)))
+        return now
+
+    def screen(self, t, x, y):
+        cx, cy, z = self.at(t)
+        return self.stage[0] + (x - cx) * z, self.stage[1] + (y - cy) * z
+
+
+class Hand:
+    """The mouse, in window coordinates: (start, end, x, y). It travels in slight arcs."""
+
+    def __init__(self, first, moves): self.first, self.moves = first, moves
+
+    def at(self, t):
+        x, y = self.first
+        for n, (a, b, tx, ty, *straight) in enumerate(self.moves):
+            if t < a: break
+            e = sine((t - a) / (b - a))
+            bow = 0 if straight else .09 * math.sin(math.pi * e) * (1 if n % 2 else -1)
+            x, y = x + (tx - x) * e - (ty - y) * bow, y + (ty - y) * e + (tx - x) * bow
+            if t < b: break
+        return x + 1.3 * math.sin(t * 1.9), y + 1.1 * math.cos(t * 1.5)
+
+
+def track(k, fn, still, tolerance=.35, step=.05):
+    """A class that follows fn(second) -> [(name, unit, digits, weight, value)], with as few keyframes as possible."""
+    n = round(k.T / step)
+    rows = [fn(i * step) for i in range(n)]
+    rows.append(rows[0])
+    keep, stack = {0, n}, [(0, n)]
+    while stack:
+        a, b = stack.pop()
+        worst, where = 0, None
+        for i in range(a + 1, b):
+            p = (i - a) / (b - a)
+            off = max(abs(v[4] - (u[4] + (w[4] - u[4]) * p)) * v[3] for u, v, w in zip(rows[a], rows[i], rows[b]))
+            if off > worst: worst, where = off, i
+        if worst > tolerance: keep.add(where); stack += [(a, where), (where, b)]
+    def css(row):
+        parts, i = [], 0
+        while i < len(row):
+            name, unit, digits, _, v = row[i]
+            if name == 'translate': parts.append(f'translate({v:.1f}px,{row[i + 1][4]:.1f}px)'); i += 2
+            else: parts.append(f'{name}({v:.{digits}f}{unit})'); i += 1
+        return 'transform:' + ' '.join(parts)
+    k.n += 1
+    steps = ''.join(f'{i / n * 100:.2f}%{{{css(rows[i])}}}' for i in sorted(keep))
+    k.css += f'.a{k.n}{{{css(fn(still))};animation:a{k.n} {k.T}s infinite linear}}@keyframes a{k.n}{{{steps}}}'
+    return f'a{k.n}'
+
+
+FILM = 23
+
+
+def window(k):
+    """The DSH window, 760 by 440, with everything that happens in it."""
+    c, t, T = k.c, k.t, k.T
+    W, H = 760, 440
+
+    def card(x, y, w, h, r, fill=None):  # Blurred shadows would be drawn again for every frame of the camera.
+        far = float(c['shadow'])
+        return ''.join(k.rect(x - g, y - g + 3 + g, w + 2 * g, h + 2 * g, r + g, '#000', f'opacity="{far * o:.3f}"') for g, o in ((9, .10), (5, .16), (2, .24))) + k.rect(x, y, w, h, r, fill or c['panel'], f'stroke="{c["line"]}"')
+
+    def pop(a, b, s, x=0, y=0):
+        cls = k.key([(0, 'transform:translateY(7px) scale(.96);opacity:0'), (a, 'transform:translateY(7px) scale(.96);opacity:0'), (a + .24, 'transform:none;opacity:1'), (b, 'transform:none;opacity:1'), (b + .18, 'transform:translateY(4px) scale(.98);opacity:0')], f'opacity:0;transform-origin:{x}px {y}px', 'cubic-bezier(.2,.9,.3,1)')
+        return k.group(cls, s)
+
+    def swap(at, before, after, back=T - .75):
+        return k.group(k.show((0, at), (back, T), base=1), before) + k.group(k.show((at + .06, back - .1)), after)
+
+    s = card(0, 0, W, H, 16) + f'<path d="M0 16A16 16 0 0 1 16 0H150V{H}H16A16 16 0 0 1 0 {H - 16}Z" fill="{c["side"]}"/><path d="M150 0V{H}M150 44H{W}" stroke="{c["line"]}"/>'
+    s += ''.join(f'<circle cx="{20 + i * 16}" cy="21" r="5" fill="{f}"/>' for i, f in enumerate(('#FF5F57', '#FEBC2E', '#28C840')))
+    s += k.rect(12, 50, 126, 26, 8, c['hover']) + ''.join(k.rect(22, 59 + i * 28, w, 8, 4, c['faint']) for i, w in enumerate((92, 74, 98, 66, 84)))
+    s += k.rect(172, 17, 118, 10, 5, c['faint'])
+    # the question
+    s += k.rect(520, 62, 214, 34, 17, c['soft']) + k.text(627, 84, t('Make the page nicer', '把页面弄好看点'), 15, extra='text-anchor="middle"')
+
+    # 1. undo, in the card with the changed files
+    u, gone = 2.75, 7.6
+    w1, w2 = t(88, 80), t(112, 80)
+    files = card(190, 146, 410, 112, 12) + f'<path d="M190 188H600" stroke="{c["line"]}"/>'
+    pale = k.key([(0, 'opacity:1'), (u + .1, 'opacity:1'), (u + .35, 'opacity:.45'), (gone + 1, 'opacity:.45'), (gone + 1.1, 'opacity:1')], '', 'linear')
+    rows = k.text(208, 173, t('Edited 2 files', '已编辑 2 个文件'), 16, weight=600)
+    for i, (f, a, b) in enumerate((('index.html', 24, 18), ('style.css', 9, 6))):
+        rows += k.icon('file', 207, 197 + i * 28, 16) + k.text(232, 211 + i * 28, f, 14.5)
+        rows += k.text(584, 211 + i * 28, f'<tspan fill="{c["green"]}">+{a}</tspan><tspan dx="7" fill="{c["red"]}">−{b}</tspan>', 14.5, weight=600, extra='text-anchor="end"')
+    files += k.group(pale, rows)
+    files += k.group(k.show((0, u + .06), (gone + 1, T), base=1), k.button(592 - w1, 152, w1, 30, 'back', t('Undo', '撤销'), size=15))
+    files += k.group(k.show((u + .16, gone + .9)), k.button(592 - w2, 152, w2, 30, 'again', t('Put back', '恢复'), False, 15))
+    files += pop(u + .3, 5.1, k.rect(600 - t(134, 116), 270, t(134, 116), 34, 17, c['blue']) + k.icon('check', 611 - t(134, 116), 278, 17, '#fff') + k.text(634 - t(134, 116), 292, t('Files are back', '文件回来了'), 14, '#fff', 600), 540, 270)
+    s += k.rect(190, 116, 330, 9, 4.5, c['faint'])
+    # While the camera looks at the top bar, a different answer takes this place.
+    s += k.group(k.show((0, gone), (T - .7, T), base=1), files)
+
+    # 4. how it answers
+    r, pick, n0 = 15.0, 16.15, 11.95
+    long = (('I made the heading larger, gave the photo round', 'corners and changed the button to a clearer blue.', 'I also moved the text up a little, so everything', 'lines up now, and the photo loads faster.') if k.lang == 'en'
+            else ('我把标题放大了一些，给照片加了圆角，按钮也换成', '了更清楚的蓝色。旁边的文字往上挪了一点，现在整', '个页面都对齐了。另外我还压缩了照片，这样在手机', '上打开也会更快。'))
+    spin = k.key([(0, 'transform:rotate(0)'), (T, f'transform:rotate({360 * 20}deg)')], 'transform-origin:199px 155px', 'linear')
+    s += k.group(k.show((gone + .1, n0 - .15)), f'<g class="{spin}"><circle cx="199" cy="155" r="8" fill="none" stroke="{c["blue"]}" stroke-width="2.4" stroke-dasharray="34 17" stroke-linecap="round"/></g>' + k.text(218, 160.5, t('Working…', '正在干活…'), 16, c['blue']))
+    answer = k.group(k.show((n0 - .05, pick + .15)), ''.join(k.text(190, 160 + i * 23, x, 16) for i, x in enumerate(long)))
+    answer += pop(pick + .25, T - .9, k.text(190, 160, t('Bigger heading, round photo, clearer button.', '标题更大，照片圆角，按钮更清楚。'), 16, weight=600), 190, 160)
+    s += answer
+
+    # the input box
+    m, d, full = 5.85, 6.9, 8.35
+    b2 = 11.0
+    typed, menu = 18.55, 18.65
+    s += card(176, 330, 562, 74, 16) + k.group(k.show((0, typed), (T - 1.3, T), base=1), k.rect(196, 348, 170, 9, 4.5, c['faint'])) + f'<circle cx="712" cy="380" r="14" fill="{c["blue"]}"/>' + k.icon('send', 704, 372, 16, '#fff')
+    s += k.group(k.show((typed + .02, T - 1.7)), k.text(196, 358, '/', 17, weight=500) + f'<rect x="204" y="343" width="1.6" height="19" fill="{c["blue"]}"/>')
+    lw = t(78, 66)
+    s += k.group(k.show((r - .35, 17.6)), k.rect(188, 368, 32 + lw, 28, 8, c['hover'])) + k.icon('reply', 195, 373, 18)
+    s += k.group(k.show((pick + .1, T - .7)), k.text(220, 387, t('Short', '简短'), 14.5, c['ink'], 500))
+
+    # 2. the length of the conversation
+    s += k.group(k.show((m - .4, 9.7)), k.rect(556, 409, 160, 26, 8, c['hover'])) + k.rect(566, 420, 40, 5, 2.5, c['faint'])
+    bar = k.key([(0, 'transform:scaleX(.19)'), (d + .1, 'transform:scaleX(.19)'), (d + .45, 'transform:scaleX(.38)'), (d + .8, 'transform:scaleX(.95)'), (full, 'transform:scaleX(1)'), (full + .45, 'transform:scaleX(.12)'), (T - .6, 'transform:scaleX(.12)'), (T, 'transform:scaleX(.19)')], 'transform-origin:566px 420px;transform:scaleX(.19)', 'cubic-bezier(.4,0,.2,1)')
+    s += k.group(bar, k.rect(566, 420, 40, 5, 2.5, c['blue']))
+    def meter(x, *span, base=0): return k.group(k.show(*span, base=base, fade=.04), k.text(615, 427, x, 14, c['sub'], extra='style="font-variant-numeric:tabular-nums"'))
+    s += meter('190K / 1M', (0, d + .3), (T - .5, T), base=1) + meter('190K / 500K', (d + .34, d + .58)) + meter('190K / 200K', (d + .62, full + .15)) + meter('24K / 200K', (full + .2, T - .55))
+    p = card(508, 292, 224, 106, 14) + k.text(524, 320, t('Auto-compact', '自动压缩'), 15, weight=600)
+    def value(x, *span): return k.group(k.show(*span, fade=.04), k.text(716, 324, x, 26, weight=700, extra='text-anchor="end" letter-spacing="-.6"'))
+    p += value('1M', (0, d + .3)) + value('500K', (d + .34, d + .58)) + value('200K', (d + .62, T))
+    p += k.rect(526, 346, 188, 4, 2, c['faint'])
+    knob = lambda x: 706 - 128 * sine((x - d) / .9)
+    p += f'<g class="{track(k, lambda x: [("translate", "px", 1, 1, knob(x) - 706), ("", "", 1, 1, 0)], 9)}"><circle cx="706" cy="348" r="10" fill="#fff" stroke="{c["line"]}"/></g>'
+    p += k.text(526, 382, t('Shorten the chat at this length', '聊到这么长就压缩'), 13, c['sub'])
+    s += pop(m + .05, 9.6, p, 636, 398)
+    s += pop(full + .4, 9.6, k.rect(548 - t(196, 118), 408, t(196, 118), 28, 14, c['blue']) + k.icon('check', 557 - t(196, 118), 413.5, 16, '#fff') + k.text(578 - t(196, 118), 427, t('Conversation shortened', '对话变短了'), 13, '#fff', 600), 546, 422)
+
+    # 3. tell me when it is done
+    bw = t(168, 108)
+    x0 = 746 - bw
+    s += k.group(k.show((5, T - .6), base=1), k.group(k.show((b2 - .4, 13.6)), k.rect(x0, 7, bw, 30, 15, c['hover']))
+                 + k.group(k.show((0, b2 + .02), (T - .5, T), base=1), k.icon('bell', x0 + 11, 13, 17) + k.text(x0 + 35, 27, t('Tell me when done', '做完叫我'), 14.5, c['sub']))
+                 + k.group(k.show((b2 + .1, T - .7)), k.icon('bell', x0 + 11, 13, 17, c['blue'], c['soft']) + k.text(x0 + 35, 27, t('Will tell you', '会叫你'), 14.5, c['blue'], 600)))
+    note = card(486, 56, 252, 62, 14) + k.rect(500, 70, 34, 34, 9, c['blue']) + k.icon('check', 507, 77, 20, '#fff')
+    note += k.text(546, 84, t('Done', '做完了'), 15, weight=600) + k.text(546, 104, t('Your page is ready.', '页面改好了。'), 13.5, c['sub'])
+    slide = k.key([(0, 'transform:translateX(60px);opacity:0'), (n0, 'transform:translateX(60px);opacity:0'), (n0 + .45, 'transform:none;opacity:1'), (13.7, 'transform:none;opacity:1'), (14.1, 'transform:translateX(30px);opacity:0')], 'opacity:0', 'cubic-bezier(.2,.9,.3,1)')
+    s += k.group(slide, note)
+
+    # 4. its panel
+    q = card(184, 262, 258, 98, 14)
+    def pair(y, name, a, b, at=None):
+        z = k.text(200, y + 20, name, 14, c['sub'])
+        z += k.rect(274, y, 152, 30, 9, c['hover'])
+        on = lambda x: k.rect(x, y + 3, 72, 24, 7, c['chosen'], f'stroke="{c["line"]}"')
+        if at:
+            z += f'<g class="{track(k, lambda v: [("translate", "px", 1, 1, 74 * sine((v - at) / .25)), ("", "", 1, 1, 0)], 17)}">{on(277)}</g>'
+        else: z += on(277)
+        return z + k.text(313, y + 20, a, 13.5, weight=500, extra='text-anchor="middle"') + k.text(387, y + 20, b, 13.5, weight=500, extra='text-anchor="middle"')
+    q += pair(274, t('Language', '语言'), t('English', '中文'), t('中文', 'English')) + pair(316, t('Length', '长短'), t('Normal', '正常'), t('Short', '简短'), pick)
+    s += pop(r + .05, 17.5, q, 210, 360)
+
+    # 5. commands of other tools
+    v = card(184, 180, 366, 142, 14)
+    hot = lambda x: 44 * (sine((x - 19.35) / .3) + sine((x - 19.95) / .3))
+    v += f'<g class="{track(k, lambda x: [("translate", "px", 1, 1, 0), ("", "", 1, 1, hot(x))], 20.5)}">{k.rect(190, 186, 354, 42, 9, c["hover"])}</g>'
+    for i, (name, tool, col) in enumerate((('/ship', 'Claude Code', '#D97757'), ('/review', 'Cursor', '#8A8F98'), ('/deploy', 'Gemini CLI', '#4C8DF6'))):
+        y = 186 + i * 44
+        v += k.icon('file', 201, y + 12, 18, col) + k.text(230, y + 27, name, 15.5, weight=600) + k.text(532, y + 27, tool, 14, c['sub'], extra='text-anchor="end"')
+    s += pop(menu, 20.9, v, 200, 322)
+    return s
+
+
+def film(c, lang, w, h, stage, view, caption, first, close, dots):
+    """view: clip and fade of the stage; first and close: the whole window and the four close-ups; caption: draws page n; dots: where the pages are shown."""
+    k = Card(c, lang, FILM, w=w, h=h)
     T = k.T
-    k.body += k.text(440, 58, 'dsh-crossover', 38, weight=700, extra='text-anchor="middle" letter-spacing="-.8"')
-    k.body += k.text(440, 90, k.t('Small buttons for DeepSeek Harness, right where you need them.', '给 DeepSeek Harness 加几个小按钮，就在你用得到的地方。'), 18, c['sub'], extra='text-anchor="middle"')
-    # window
-    X, Y, W, H = 60, 116, 760, 410
-    k.body += k.box(X, Y, W, H, 18) + f'<path d="M{X} {Y + 18}a18 18 0 0 1 18-18H{X + 150}V{Y + H}H{X + 18}a18 18 0 0 1-18-18Z" fill="{c["side"]}"/><path d="M{X + 150} {Y}V{Y + H}" stroke="{c["line"]}"/>'
-    k.body += ''.join(f'<circle cx="{X + 20 + i * 16}" cy="{Y + 20}" r="5" fill="{f}"/>' for i, f in enumerate(('#FF5F57', '#FEBC2E', '#28C840')))
-    k.body += ''.join(k.rect(X + 18, Y + 52 + i * 26, w, 9, 4.5, c['faint']) for i, w in enumerate((92, 74, 100, 66, 84)))
-    k.body += f'<path d="M{X + 150} {Y + 44}H{X + W}" stroke="{c["line"]}"/>' + k.rect(X + 170, Y + 17, 120, 11, 5.5, c['faint'])
-    # stops: undo 1.8-4.6, compact 5.4-8.6, away 9.4-12.2, reply 13-16
-    u, m, a, r = 2.6, 5.9, 10.4, 13.9
-    now = m + 1.3  # the second click, on "compact now"
-    # conversation
-    k.body += k.rect(610, 176, 190, 34, 17, c['soft']) + k.rect(630, 189, 150, 8, 4, c['blue'], 'opacity=".4"')
-    k.body += ''.join(k.rect(240, 222 + i * 18, w, 9, 4.5, c['faint']) for i, w in enumerate((330, 296)))
-    # changed files
-    w1, w2 = k.t(84, 76), k.t(108, 76)
-    files = k.rect(240, 260, 420, 106, 12, c['panel'], f'stroke="{c["line"]}"') + f'<path d="M240 300H660" stroke="{c["line"]}"/>' + k.text(256, 286, k.t('Edited 2 files', '已编辑 2 个文件'), 16, weight=600)
-    files += k.group(k.show((0, u + .05), (T - .5, T)), k.button(652 - w1, 266, w1, 28, 'back', k.t('Undo', '撤销'), size=15))
-    files += k.group(k.show((u + .2, T - .6), base=1), k.button(652 - w2, 266, w2, 28, 'again', k.t('Put back', '恢复'), False, 15))
-    for i, f in enumerate(('index.html', 'style.css')):
-        files += k.icon('file', 254, 307 + i * 30, 17) + k.text(280, 321 + i * 30, f, 15)
-        files += k.group(k.show((0, u + .1), (T - .5, T), base=0), k.text(646, 321 + i * 30, f'<tspan fill="{c["green"]}">+{(24, 9)[i]}</tspan><tspan dx="7" fill="{c["red"]}">−{(18, 6)[i]}</tspan>', 15, weight=600, extra='text-anchor="end"'))
-        files += k.group(k.show((u + .25, T - .6), base=1), k.text(646, 321 + i * 30, k.t('as before', '已还原'), 14, c['sub'], extra='text-anchor="end"'))
-    k.body += files + k.icon('copy', 244, 378, 17) + k.icon('up', 274, 378, 17)
-    # input box
-    k.body += k.rect(240, 410, 550, 72, 18, c['panel'], f'stroke="{c["line"]}" filter="url(#lift)"') + k.rect(260, 426, 180, 9, 4.5, c['faint']) + f'<circle cx="764" cy="458" r="14" fill="{c["blue"]}"/>' + k.icon('send', 756, 450, 16, '#fff')
-    k.body += k.group(k.show((r - .8, T - .8)), k.rect(256, 443, 150, 30, 8, c['hover'])) + k.icon('reply', 264, 448, 19)
-    k.body += k.group(k.show((r + .3, T - .7), base=1), k.text(291, 463, k.t('English · Short', '中文 · 简短'), 15, c['ink'], 500))
-    # meter
-    k.body += k.group(k.show((m - .4, now + .2)), k.rect(560, 489, 150, 28, 8, c['hover'])) + k.rect(570, 500, 38, 5, 2.5, c['faint'])
-    fill = k.key([(0, 'transform:scaleX(.95)'), (now + .1, 'transform:scaleX(.95)'), (now + .7, 'transform:scaleX(.12)'), (T - .6, 'transform:scaleX(.12)'), (T, 'transform:scaleX(.95)')], 'transform-origin:570px 502px;transform:scaleX(.12)')
-    k.body += k.group(fill, k.rect(570, 500, 38, 5, 2.5, c['blue']))
-    k.body += k.group(k.show((0, now + .2), (T - .5, T)), k.text(617, 508, '190K / 200K', 15, c['sub'])) + k.group(k.show((now + .4, T - .6), base=1), k.text(617, 508, '24K / 200K', 15, c['sub']))
-    # its panel
-    p = k.box(560, 380, 230, 100, 14) + k.text(578, 416, '200', 26, weight=700, extra='letter-spacing="-.5"') + k.text(628, 416, 'K', 16, c['sub'])
-    p += k.rect(660, 396, 114, 28, 8, c['hover']) + k.text(717, 415, k.t('Compact now', '现在压缩'), 14, weight=600, extra='text-anchor="middle"')
-    p += k.rect(578, 450, 194, 4, 2, c['faint']) + f'<circle cx="640" cy="452" r="9" fill="#fff" stroke="{c["line"]}" filter="url(#lift)"/>'
-    k.body += k.group(k.show((m + .1, now + .15)), p)
-    # bell
-    bw = 176 if lang == 'en' else 112
-    k.body += k.group(k.show((a - 1.2, T - .5), base=1), k.group(k.show((a - .4, a + 1)), k.rect(796 - bw, 123, bw, 30, 15, c['hover']))
-                      + k.group(k.show((a - 1.2, a)), k.icon('bell', 808 - bw, 129, 18) + k.text(832 - bw, 144, k.t('Tell me when done', '做完叫我'), 15, c['sub']))
-                      + k.group(k.show((a + .1, T - .5), base=1), k.icon('bell', 808 - bw, 129, 18, c['blue'], c['soft']) + k.text(832 - bw, 144, k.t('Will tell you', '会叫你'), 15, c['blue'], 600)))
-    # callouts
-    def call(x, y, w, s, span):
-        pop = k.key([(0, 'transform:translateY(6px) scale(.96);opacity:0'), (span[0], 'transform:translateY(6px) scale(.96);opacity:0'), (span[0] + .22, 'transform:translateY(0) scale(1);opacity:1'), (span[1], 'transform:translateY(0) scale(1);opacity:1'), (span[1] + .2, 'transform:translateY(0) scale(1);opacity:0')], f'opacity:0;transform-origin:{x + w / 2}px {y + 18}px')
-        return k.group(pop, k.rect(x, y, w, 38, 19, c['blue'] if c is LIGHT else '#3F6FF6', 'filter="url(#lift)"') + k.text(x + w / 2, y + 25, s, 17, '#fff', 600, 'text-anchor="middle"'))
-    k.body += call(670, 261, k.t(146, 126), k.t('Files are back', '文件回来了'), (u + .2, u + 1.9)) + call(k.t(500, 520), 440, k.t(220, 180), k.t('Conversation shortened', '对话变短了'), (now + .5, now + 2.1))
-    k.body += call(k.t(560, 590), 162, k.t(236, 206), k.t('It tells you when done', '放心走，会叫你'), (a + .2, a + 1.9)) + call(420, 440, k.t(236, 206), k.t('That is how it answers', '以后就这样回答'), (r + .4, r + 2.2))
-    x1 = 652 - w1 / 2
-    k.cursor([(0, .8, 740, 350, []), (u - .7, u + 1.2, x1 + 8, 289, [u]), (m - .5, m + .4, 640, 508, [m]), (now - .3, now + 1.2, 722, 414, [now]), (a - .4, a + 1, 796 - bw / 2, 144, [a - .05]), (r - .7, r + 1.6, 276, 462, [r]), (T - .4, T, 740, 350, [])], (276, 462))
-    return k.svg(k.t('A small DSH window. The mouse clicks four buttons in turn: Undo next to the changed files, the context meter, Tell me when done, and the reply style.', '一个小小的 DSH 窗口，鼠标依次点四个按钮：文件旁边的撤销、上下文用量、做完叫我、回答语言和长短。'))
+    shots = Shots(first, [(a, b, *to) for (a, b), to in zip(((1.35, 2.5), (4.65, 5.75), (9.75, 10.9), (13.8, 14.95), (20.95, 22.3)), (*close, first))], stage)
+    w1, bw = k.t(88, 80), k.t(168, 108)
+    hand = Hand((470, 300), [(.5, 1.3, 440, 268), (1.35, 2.45, 592 - 22, 176), (3.5, 4.6, 618, 232), (4.65, 5.6, 640, 424), (6.2, 6.8, 707, 350), (6.9, 7.8, 579, 350, 1), (8.2, 9.3, 620, 404), (9.7, 10.75, 746 - 22, 27), (11.6, 12.6, 700, 142), (13.8, 14.8, 207, 384), (15.4, 15.95, 389, 334), (16.7, 17.4, 420, 372), (17.6, 18.2, 300, 358), (18.9, 19.3, 330, 210), (19.35, 19.65, 330, 254, 1), (19.95, 20.25, 330, 298, 1), (20.95, 22.4, 470, 300)])
+    clicks = (2.75, 5.8, 6.87, 11.0, 15.0, 16.15, 18.4)
+    k.body += view[0]
+
+    def cam(t):
+        x, y, z = shots.at(t)
+        return [('translate', 'px', 1, 1, stage[0] - x * z), ('', '', 1, 1, stage[1] - y * z), ('scale', '', 4, 420, z)]
+    k.body += f'<g {view[1]}>{k.group(track(k, cam, 0), window(k))}'
+
+    def mouse(t):
+        x, y = shots.screen(t, *hand.at(t))
+        x2, _ = shots.screen(t + .05, *hand.at(t + .05))
+        lean = max(-9, min(9, (x2 - x) * .55))
+        return [('translate', 'px', 1, 1, x), ('', '', 1, 1, y), ('rotate', 'deg', 1, .35, lean)]
+    press = [(0, 'transform:scale(1)')]
+    for n in clicks:
+        long = .95 if n == 6.87 else .06
+        press += [(n - .1, 'transform:scale(1)'), (n, 'transform:scale(.8)'), (n + long, 'transform:scale(.8)'), (n + long + .16, 'transform:scale(1)')]
+        if n == 6.87: continue
+        x, y = shots.screen(n, *hand.at(n))
+        ring = k.key([(0, 'transform:scale(.2);opacity:0'), (n - .02, 'transform:scale(.2);opacity:0'), (n, 'transform:scale(.3);opacity:.5'), (n + .5, 'transform:scale(1.3);opacity:0')], 'opacity:0', 'ease-out')
+        k.body += f'<g transform="translate({x:.1f} {y:.1f})"><circle class="{ring}" r="26" fill="{c["blue"]}"/></g>'
+    arrow = '<path d="M0 0V21.5L5.3 16.7L8.7 24.6L12.4 23L9 15.3H16.2Z" fill="#111" stroke="#fff" stroke-width="1.7" stroke-linejoin="round" transform="scale(1.18)"/>'
+    k.body += k.group(track(k, mouse, 0), k.group(k.key(press, ''), arrow)) + '</g>' + view[2]
+
+    # the pages: a line of text that turns like a page, and a dot that fills up
+    turn = (0, 1.55, 5.05, 10.15, 14.2, 17.8, 21.3)
+    for n in range(6):
+        a, b = turn[n], turn[n + 1]
+        up, down = 'transform:translateY(-22px);opacity:0', 'transform:translateY(22px);opacity:0'
+        if n == 0: frames = [(0, 'transform:none;opacity:1'), (b - .3, 'transform:none;opacity:1'), (b, up), (T - 1.75, up), (T - 1.74, down), (T - 1.3, 'transform:none;opacity:1')]
+        else: frames = [(0, down), (a, down), (a + .42, 'transform:none;opacity:1'), (b - .3, 'transform:none;opacity:1'), (b, up)]
+        k.body += k.group(k.key(frames, 'opacity:1' if n == 0 else 'opacity:0', 'cubic-bezier(.3,0,.2,1)'), caption(k, n))
+    x, y = dots
+    for n in range(1, 6):
+        a, b, px = turn[n], turn[n + 1], x + (n - 1) * 34
+        on = k.show((a, b), fade=.25)
+        off = k.key([(0, 'opacity:1'), (a - .25, 'opacity:1'), (a, 'opacity:0'), (b, 'opacity:0'), (b + .25, 'opacity:1')], 'opacity:1', 'linear')
+        k.body += f'<circle class="{off}" cx="{px}" cy="{y}" r="3.5" fill="{c["faint"]}"/>'
+        grow = k.key([(0, 'transform:translateX(-26px)'), (a, 'transform:translateX(-26px)'), (b - .1, 'transform:translateX(0)'), (b + .3, 'transform:translateX(0)'), (b + .31, 'transform:translateX(-26px)')], '', 'linear')
+        k.body += k.group(on, f'<clipPath id="d{n}"><rect x="{px - 13}" y="{y - 3.5}" width="26" height="7" rx="3.5"/></clipPath>' + k.rect(px - 13, y - 3.5, 26, 7, 3.5, c['faint']) + f'<g clip-path="url(#d{n})">{k.group(grow, k.rect(px - 13, y - 3.5, 26, 7, 3.5, c["ink"]))}</g>')
+    return k
+
+
+PAGES = (('One click undoes it.', '点一下就撤销。'), ('You set the limit.', '到多长压缩，你定。'), ('Go get a coffee.', '去喝杯咖啡，做完叫你。'), ('Shorter? Click.', '想听短的，点一下。'), ('Bring your commands.', '别的工具的命令，照用。'))
+
+
+def hero(c, lang):
+    def caption(k, n):
+        mid = 'text-anchor="middle"'
+        if n == 0: return k.text(440, 62, 'dsh-crossover', 42, weight=700, extra=mid + ' letter-spacing="-1"') + k.text(440, 96, k.t('Small buttons for DeepSeek Harness, right where you need them.', '给 DeepSeek Harness 加几个小按钮，就在你用得到的地方。'), 18, c['sub'], extra=mid)
+        return k.text(440, 78, k.t(*PAGES[n - 1]), 40, weight=700, extra=mid + ' letter-spacing="-.9"')
+    fade = f'<linearGradient id="fade" x2="0" y2="1"><stop stop-color="{c["bg"]}"/><stop offset="1" stop-color="{c["bg"]}" stop-opacity="0"/></linearGradient>'
+    k = film(c, lang, 880, 580, (440, 327), ('<clipPath id="stage"><rect y="118" width="880" height="418"/></clipPath>' + fade, 'clip-path="url(#stage)"', '<rect y="117" width="880" height="26" fill="url(#fade)"/><rect y="511" width="880" height="26" fill="url(#fade)" transform="rotate(180 440 524)"/>'), caption, (380, 222, .87), ((412, 206, 1.86), (560, 368, 1.86), (474, 116, 1.5), (398, 268, 1.47)), (372, 559))
+    return k.svg(k.t('One take through a DSH window. The camera follows the mouse from button to button: undo next to the changed files, a slider for the length of the conversation, tell me when done, shorter answers, and the commands of other tools.', '一镜到底看 DSH 窗口，镜头跟着鼠标走过每个按钮：文件旁边的撤销、对话长度的滑块、做完叫我、回答长短，还有别的工具的命令。'))
 
 
 if __name__ == '__main__':
