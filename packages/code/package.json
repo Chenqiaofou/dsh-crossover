@@ -1,6 +1,6 @@
 {
   "name": "dsh-crossover-code",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Undo what an answer changed, auto-compact at your own length, get told when it is done, and the commands, rules and skills of other coding tools.",
   "type": "module",
   "main": "lib/index.js",

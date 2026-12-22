@@ -1,6 +1,6 @@
 {
   "name": "dsh-crossover-commands",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Use the commands, rules and skills you wrote for Claude Code, Codex, Cursor, Gemini CLI, OpenCode, Windsurf and Copilot.",
   "type": "module",
   "main": "lib/index.js",
