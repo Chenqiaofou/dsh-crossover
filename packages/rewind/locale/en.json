@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Crossover: undo",
+    "description": "A button next to the files an answer has changed. One click takes the changes back.",
+    "detail": "docs/about.en.md"
+  }
+}

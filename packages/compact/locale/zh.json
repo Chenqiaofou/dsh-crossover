@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Crossover 自动压缩",
+    "description": "对话到你设的长度就压缩，按钮在上下文用量旁边。",
+    "detail": "docs/about.zh.md"
+  }
+}

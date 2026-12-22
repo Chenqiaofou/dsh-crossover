@@ -1,0 +1,68 @@
+{
+  "name": "dsh-crossover-away",
+  "version": "0.2.0",
+  "description": "A notification when the agent is done or needs you, and a computer that stays awake while it works.",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "client.js",
+    "locale",
+    "icon.svg",
+    "cordis.patch.yml",
+    "docs",
+    "LICENSE",
+    "README.md"
+  ],
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "auto-compact",
+    "context",
+    "rewind",
+    "notifications",
+    "claude-code",
+    "codex",
+    "cursor",
+    "gemini-cli",
+    "opencode",
+    "slash-commands",
+    "windows",
+    "macos"
+  ],
+  "license": "MIT",
+  "author": "Chen",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chen256843-arch/dsh-crossover.git",
+    "directory": "packages/away"
+  },
+  "homepage": "https://github.com/chen256843-arch/dsh-crossover#readme",
+  "bugs": {
+    "url": "https://github.com/chen256843-arch/dsh-crossover/issues"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "engines": {
+    "node": ">=22",
+    "dsh": ">=0.1.7-rc.2"
+  }
+}

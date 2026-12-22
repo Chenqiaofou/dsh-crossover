@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Crossover 其他工具的命令",
+    "description": "直接用你为 Claude Code、Codex、Cursor、Gemini CLI、OpenCode、Windsurf、Copilot 写的命令、规则和技能。",
+    "detail": "docs/about.zh.md"
+  }
+}
