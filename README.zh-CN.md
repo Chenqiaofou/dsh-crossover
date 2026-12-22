@@ -1,4 +1,4 @@
-<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/hero-zh-dark.svg"><img src="docs/hero-zh-light.svg" width="100%" alt="鼠标依次点 DeepSeek Harness 里的四个小按钮：撤销、上下文长度、做完叫我、回答方式"></picture></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/hero-zh-dark.svg"><img src="docs/hero-zh-light.svg" width="100%" alt="一镜到底看 DSH 窗口，镜头跟着鼠标走过每个按钮：文件旁边的撤销、对话长度的滑块、做完叫我、回答长短，还有别的工具的命令。"></picture></p>
 
 <p align="center"><a href="README.md">English</a> · 简体中文</p>
 

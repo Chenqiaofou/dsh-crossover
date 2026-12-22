@@ -1,4 +1,4 @@
-<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/hero-dark.svg"><img src="docs/hero-light.svg" width="100%" alt="A mouse clicks four small buttons in DeepSeek Harness: undo, context length, tell me when done, and reply style"></picture></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/hero-dark.svg"><img src="docs/hero-light.svg" width="100%" alt="One take through a DSH window. The camera follows the mouse from button to button: undo next to the changed files, a slider for the length of the conversation, tell me when done, shorter answers, and the commands of other tools."></picture></p>
 
 <p align="center">English · <a href="README.zh-CN.md">简体中文</a></p>
 
