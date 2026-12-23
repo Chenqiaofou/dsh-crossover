@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { bundled, commandRoots, load, resolveCommands, scan } from '../lib/discover.js'
+import { bundled, commandRoots, inLanguage, load, resolveCommands, scan } from '../lib/discover.js'
 import { ApprovalNeeded, renderCommand } from '../lib/render.js'
 import { argumentSubstituter, codexSubstitute, fileReferences, forPowershell, geminiSegments, opencodeSubstituter, parseFrontmatter, parseTomlStrings, segments, shellAllowed, shellQuote, shellRules, simpleCommands, splitArguments } from '../lib/template.js'
 import { homes, projectRoot } from '../lib/tools.js'
@@ -106,7 +106,7 @@ test('discovery: precedence, subfolders, bad names, bundled files', (t) => {
   const { commands, skipped } = resolveCommands(scan(roots).files)
   assert.equal(commands.get('review').description, 'Nearer')
   assert.equal(commands.get('frontend-button').scope, 'project')
-  assert.deepEqual(['commit', 'init', 'pr', 'security-review'].map(n => commands.get(n).scope), Array(4).fill('bundled'))
+  assert.deepEqual(['commit', 'init', 'pr', 'security-review', 'simplify', 'verify'].map(n => commands.get(n).scope), Array(6).fill('bundled'))
   assert.equal(skipped.length, 3)
   const before = scan(roots).signature
   writeFileSync(join(dir, 'home/.claude/commands/new.md'), 'N')
@@ -125,7 +125,7 @@ test('every tool is found, and shared names never collide', (t) => {
   const names = Object.fromEntries([...commands].map(([n, c]) => [n, c.scope === 'bundled' ? 'bundled' : c.tool]))
   assert.deepEqual(names, {
     ship: 'dsh', 'claude-ship': 'claude', 'opencode-ship': 'opencode', same: 'opencode', 'git-fix': 'gemini', draft: 'codex', deploy: 'windsurf', 'test-it': 'copilot',
-    'claude-plan': 'claude', commit: 'claude', init: 'bundled', pr: 'bundled', 'security-review': 'bundled',
+    'claude-plan': 'claude', commit: 'claude', init: 'bundled', pr: 'bundled', 'security-review': 'bundled', simplify: 'bundled', verify: 'bundled',
   })
   assert.deepEqual(skipped.map(s => s.reason.replace(dir, '').replaceAll('\\', '/')).sort(), ['both /ship and /cursor-ship are taken', 'it has no prompt = "..." entry', 'same text as /repo/.opencode/commands/same.md'])
   const only = scan(commandRoots(join(dir, 'repo'), { h: testHomes(dir), tools: ['gemini'] })).files
@@ -156,20 +156,33 @@ test('Codex, OpenCode and the plain formats', async (t) => {
   assert.equal(await renderCommand(command('Run !`ls` ${input:name}', {}, 'copilot'), '', env), 'Run !`ls` ${input:name}')
 })
 
+test('reviewing works without a repository, and Git never fills the message with errors', async (t) => {
+  const cwd = join(project(t, {}), 'repo'), file = scan([bundled('coding')]).files.find(f => f.path.endsWith('simplify.md')), command = { name: 'b', path: file.path, ...load(file.path) }
+  await run(cwd)('git init -q'); assert.ok(!(await renderCommand(command, '', { cwd, run: run(cwd) })).includes('fatal'))
+  rmSync(join(cwd, '.git'), { recursive: true }); assert.ok(!(await renderCommand(command, '', { cwd, run: run(cwd) })).includes('fatal'))
+})
+
 test('every bundled command renders in a fresh repository without commits', async (t) => {
   const cwd = join(project(t, {}), 'repo')
   rmSync(join(cwd, '.git'), { recursive: true })
   await run(cwd)('git init -q')
-  const { files } = scan([bundled('coding'), bundled('writing')])
-  assert.equal(files.length, 10)
-  for (const file of files) assert.ok((await renderCommand({ name: 'b', path: file.path, ...load(file.path) }, 'note', { cwd, run: run(cwd) })).length > 200)
+  const { files } = scan([bundled('coding'), bundled('writing'), bundled('session')])
+  assert.equal(files.length, 14)
+  for (const file of files) {
+    const command = { name: 'b', path: file.path, ...load(file.path) }, [en, zh] = [false, true].map(chinese => inLanguage(command.body, chinese))
+    assert.ok(!/[\u4e00-\u9fff]/.test(en) && /[\u4e00-\u9fff]/.test(zh) && !zh.includes('<!--'), file.path)
+    // Both ask for the same commands and take the same arguments.
+    const shell = body => segments(body).filter(s => s.kind === 'shell').map(s => s.command)
+    assert.deepEqual(shell(zh), shell(en), file.path); assert.equal(zh.split('!`').length, shell(zh).length + 1, file.path); assert.ok(en.includes('$ARGUMENTS') && zh.includes('$ARGUMENTS'), file.path)
+    for (const body of [en, zh]) assert.ok((await renderCommand({ ...command, body }, 'note', { cwd, run: run(cwd) })).length > 60, file.path)
+  }
 })
 
 test('PowerShell on Windows: "|| true", /dev/null, and what may run', async (t) => {
   const cwd = join(project(t, {}), 'repo'), ran = []
   const env = { cwd, powershell: true, run: async (c) => { ran.push(c); return { exitCode: /HEAD|log/.test(c) ? 1 : 0, output: 'out' } } }
   for (const file of scan([bundled('coding')]).files) await renderCommand({ name: 'b', path: file.path, ...load(file.path) }, '', env)
-  assert.ok(ran.includes('git diff --stat HEAD') && ran.includes('git log --oneline -10') && !ran.some(c => c.includes('||')))
+  assert.ok(ran.includes('git diff --stat HEAD 2>$null') && ran.includes('git log --oneline -10 2>$null') && !ran.some(c => c.includes('||')))
   assert.deepEqual(forPowershell('git status 2>/dev/null'), { command: 'git status 2>$null', mayFail: false })
   await assert.rejects(renderCommand(command('!`git log`', { 'allowed-tools': 'Bash' }), '', env), /exit code 1/)
   const rules = shellRules('Bash(git diff:*)'), tricky = 'git diff "\\"; rm x; \\""'
