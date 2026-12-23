@@ -277,7 +277,7 @@ function ReplyButton(props) {
 // ---- settings page ----
 /** One row per thing somebody might not want. Everything else works without being set. */
 const TOGETHER = ['commands', 'rules', 'skills']
-const SETTINGS = { compact: [['compact']], rewind: [['rewind']], away: [['notify'], ['sound', 'notify'], ['awake']], reply: [['reply']], writing: [['writing']], commands: [['commands']] }
+const SETTINGS = { compact: [['compact']], rewind: [['rewind']], away: [['notify'], ['sound', 'notify'], ['awake']], reply: [['reply']], writing: [['writing']], session: [['session']], commands: [['commands']] }
 function SettingsPage({ t, values, set }) {
   const rows = EDITION.features.flatMap(f => SETTINGS[f]).filter(([key, needs]) => typeof values[key] === 'boolean' && (!needs || values[needs]))
   const note = key => key === 'notify' && values.notify && permission() === 'denied' ? 'away.blocked' : `set.${key}.note`
