@@ -13,13 +13,13 @@ const base = JSON.parse(read('package.json'))
 
 /** Lower ranks win when two installed packages hold the same feature. */
 export const EDITIONS = [
-  { name: 'dsh-crossover', dir: '.', rank: 0, features: ['compact', 'commands', 'rewind', 'reply', 'writing', 'away'],
+  { name: 'dsh-crossover', dir: '.', rank: 0, features: ['compact', 'commands', 'rewind', 'reply', 'writing', 'session', 'away'],
     en: ['Crossover: everything', 'Undo what an answer changed, auto-compact at your own length, get told when it is done, reply style, writing commands, and the commands, rules and skills of other coding tools.'],
     zh: ['Crossover 全家桶', '一点就撤销 AI 的改动、自己设长度的自动压缩、做完叫你、回答语言和长短、写作命令，以及其他编程工具的命令、规则和技能。'] },
-  { name: 'dsh-crossover-code', rank: 1, features: ['compact', 'commands', 'rewind', 'away'],
+  { name: 'dsh-crossover-code', rank: 1, features: ['compact', 'commands', 'rewind', 'session', 'away'],
     en: ['Crossover: coding', 'Undo what an answer changed, auto-compact at your own length, get told when it is done, and the commands, rules and skills of other coding tools.'],
     zh: ['Crossover 编程版', '一点就撤销 AI 的改动、自己设长度的自动压缩、做完叫你，以及其他编程工具的命令、规则和技能。'] },
-  { name: 'dsh-crossover-daily', rank: 2, features: ['compact', 'reply', 'writing', 'away'],
+  { name: 'dsh-crossover-daily', rank: 2, features: ['compact', 'reply', 'writing', 'session', 'away'],
     en: ['Crossover: everyday', 'Auto-compact at your own length, reply language and length, writing commands, and get told when it is done. Nothing about code.'],
     zh: ['Crossover 日常版', '自己设长度的自动压缩、回答语言和长短、写作命令、做完叫你。不含编程功能。'] },
   { name: 'dsh-crossover-compact', rank: 10, features: ['compact'], en: ['Crossover: auto-compact', 'Shorten long conversations at the length you choose, with a button next to the context meter.'], zh: ['Crossover 自动压缩', '对话到你设的长度就压缩，按钮在上下文用量旁边。'] },
@@ -32,9 +32,9 @@ export const EDITIONS = [
 const COMMON = ['edition', 'election', 'settings', 'index', 'registrar', 'shared', 'discover', 'files', 'tools', 'template']
 const NEEDS = {
   compact: [], away: [], reply: [], rewind: ['snapshots'],
-  commands: ['render', 'rules', 'skills'], writing: ['render', 'rules', 'skills'],
+  commands: ['render', 'rules', 'skills'], writing: ['render', 'rules', 'skills'], session: ['render', 'rules', 'skills', 'cost', 'prices'],
 }
-const FILES = { commands: ['commands/coding'], writing: ['commands/writing'] }
+const FILES = { commands: ['commands/coding'], writing: ['commands/writing'], session: ['commands/session'] }
 
 // The page DSH shows for an installed package: Markdown only, so the pictures are the light ones.
 const CARDS = {
@@ -65,8 +65,8 @@ function build(e) {
   if (!e.dir) {
     rmSync(at(), { recursive: true, force: true })
     for (const f of new Set([...COMMON, ...e.features.flatMap(f => NEEDS[f])])) put(`lib/${f}.js`, read(`lib/${f}.js`))
-    // The writing prompts share the command runner.
-    for (const f of new Set([...e.features, ...e.features.includes('writing') ? ['commands'] : []])) put(`lib/features/${f}.js`, read(`lib/features/${f}.js`))
+    // The prompts of these share the command runner.
+    for (const f of new Set([...e.features, ...e.features.some(f => f === 'writing' || f === 'session') ? ['commands'] : []])) put(`lib/features/${f}.js`, read(`lib/features/${f}.js`))
     for (const f of e.features.flatMap(f => FILES[f] ?? [])) cpSync(join(root, f), at(f), { recursive: true })
     for (const f of ['LICENSE', 'icon.svg']) put(f, read(f))
   }
@@ -79,7 +79,7 @@ function build(e) {
   const manifest = { ...base, name: e.name, description: e.en[1], repository: { ...base.repository, directory: out }, files: base.files.filter(f => !/README|DETAILS/.test(f) && (f !== 'commands' || e.features.some(x => FILES[x]))).concat('README.md') }
   delete manifest.scripts
   put('package.json', `${JSON.stringify(manifest, null, 2)}\n`)
-  for (const f of e.features) for (const z of ['', '-zh']) put(`docs/${CARDS[f][0]}${z}-light.svg`, read(`docs/${CARDS[f][0]}${z}-light.svg`))
+  for (const f of e.features.filter(f => CARDS[f])) for (const z of ['', '-zh']) put(`docs/${CARDS[f][0]}${z}-light.svg`, read(`docs/${CARDS[f][0]}${z}-light.svg`))
   put('README.md', `# ${e.en[0]}\n\n${e.en[1]}\n\n${about(e, false, 'docs/')}`)
   return e
 }
