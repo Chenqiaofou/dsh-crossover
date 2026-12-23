@@ -314,7 +314,7 @@ export class Snapshots {
     writeFileSync(mark, '')
     // Not in the queue: this takes a while in a big project, and Git allows other work meanwhile. References stay out of it, so nothing waits for a lock.
     // Nor does it run in the project: Windows would not let the user rename or delete that folder meanwhile.
-    void this.git(['-c', 'gc.packRefs=false', 'gc', '-q', '--prune=1.hour.ago'], { timeout: 10 * 60_000, cwd: this.dir }).catch(() => {})
+    this.cleaning = this.git(['-c', 'gc.packRefs=false', 'gc', '-q', '--prune=1.hour.ago'], { timeout: 10 * 60_000, cwd: this.dir }).catch(() => {})
   }
 
   /** @returns [{ status: 'A'|'M'|'D'|'T', path }] describing how to get from one tree to the other */
