@@ -25,6 +25,8 @@ export function commandRunner(ctx, env) {
     const sandboxPolicy = ctx.get('sandboxPolicy')?.resolve({ session: agent.session })
     if (shell.sandboxMode !== undefined && !sandboxPolicy) return { whyNoShell: l('the sandbox policy is missing', '缺少沙箱设置') }
     return {
+      // DSH uses PowerShell on Windows. Older versions do not say which shell they use.
+      powershell: shell.program ? shell.program.dialect === 'pwsh' : process.platform === 'win32',
       run: async (command) => {
         const execution = await shell.execute(shell.resolve({ command, workdir: cwd, timeoutMs: SHELL_TIMEOUT, signal, ...sandboxPolicy ? { sandboxPolicy } : {} }))
         const result = await execution.result()

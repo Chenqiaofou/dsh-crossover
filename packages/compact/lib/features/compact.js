@@ -34,10 +34,14 @@ export function pickRange(nodes, keep, hasSystem) {
 const TOO_LONG = /context[\s_-]*(length|window)|maximum[\s\S]{0,40}(context|tokens?)|too[\s_-]*(long|many[\s_-]*tokens)|prompt[\s\S]{0,20}(too long|exceed)|exceed[\s\S]{0,30}(context|tokens?)|tokens?[\s_-]*limit|上下文|超过[\s\S]{0,10}(长度|限制)|过长|太长/i
 const OTHER_LIMIT = /rate[\s_-]*limit|quota|balance|insufficient|too many requests|concurren|per (?:minute|day)|余额|频率|频繁|限流|次数|并发/i
 
+/** About the length of the answer, not of the conversation. Shortening the conversation would not help. */
+const ABOUT_OUTPUT = /max_(?:completion_|output_)?tokens|output tokens|completion tokens/i
+const ABOUT_INPUT = /context|prompt|input|上下文|输入/i
+
 /** Relays word "the conversation is too long" in many ways that DSH does not recognize. */
 export function saysTooLong(failure) {
   const text = String(failure?.message ?? '')
-  if (failure?.status === 429 || OTHER_LIMIT.test(text)) return false
+  if ([401, 402, 403, 404, 429].includes(failure?.status) || OTHER_LIMIT.test(text) || (ABOUT_OUTPUT.test(text) && !ABOUT_INPUT.test(text))) return false
   return failure?.status === 413 || TOO_LONG.test(text)
 }
 
@@ -88,16 +92,21 @@ export function start(ctx, env, { file = join(homes().dsh, 'crossover', 'limits.
     const compaction = serviceFor(ctx, agent, 'compaction')
     if (!compaction?.compactRegion) return
     const before = now.totalTokens
+    const plan = async () => {
+      const hasSystem = await startsWithSystem(session, now.nodes[0]?.seq)
+      // DSH's own instructions and tools take a fixed share that no summary can shorten.
+      const talk = now.nodes.slice(hasSystem ? 1 : 0).reduce((n, node) => n + (node.tokens ?? 0), 0)
+      const room = limit - (now.totalTokens - talk)
+      return pickRange(now.nodes, Math.max(WORTH_IT, Math.min(env.get('compactKeep'), room / 2)), hasSystem)
+    }
     try {
+      // Nothing to shorten yet, for example because the latest reply is the long part. The next message can change that.
+      if (!await plan()) return
       // Old tool results go first; that needs no model and is sometimes enough.
       serviceFor(ctx, agent, 'toolResultPruner')?.pruneSession(session)
       now = measure()
       if (now.totalTokens >= limit) {
-        const hasSystem = await startsWithSystem(session, now.nodes[0]?.seq)
-        // DSH's own instructions and tools take a fixed share that no summary can shorten.
-        const talk = now.nodes.slice(hasSystem ? 1 : 0).reduce((n, node) => n + (node.tokens ?? 0), 0)
-        const room = limit - (now.totalTokens - talk)
-        const range = pickRange(now.nodes, Math.max(WORTH_IT, Math.min(env.get('compactKeep'), room / 2)), hasSystem)
+        const range = await plan()
         let done = false
         for (const end of range?.ends ?? []) {
           signal.throwIfAborted()
