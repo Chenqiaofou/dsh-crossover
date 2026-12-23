@@ -128,6 +128,22 @@ test('undo never deletes a file that was there but not saved', async (t) => {
   assert.equal(get('.env'), 'SECRET'); assert.equal(get('sub/local.json'), 'mine'); assert.equal(get('big.txt'), 'small'); assert.equal(get('a'), '1')
 })
 
+test('undo leaves files alone that were ignored, also when the rules changed once more', async (t) => {
+  const { store, put, get, at } = setup(t)
+  put('.gitignore', '.env\n'); put('.env', 'SECRET'); put('sub/.gitignore', 'local/\n'); put('sub/local/x', 'mine'); put('a', '1')
+  const start = await store.before(s1)
+  put('.gitignore', 'dist\n'); put('sub/.gitignore', ''); put('a', '2'); put('new', 'n')
+  const answer = await store.answered(start, { ids: ['m'] })
+  assert.deepEqual(answer.kept.sort(), ['.env', 'sub/local/x'])
+  put('.gitignore', 'dist\nlogs\n'); put('sub/.gitignore', '# mine\n')
+  const { restored, removed, left } = await store.turn(answer, true, s1)
+  assert.deepEqual([restored, removed, left.sort()], [['a'], ['new'], ['.env', 'sub/local/x']])
+  assert.equal(get('.env'), 'SECRET'); assert.equal(get('sub/local/x'), 'mine')
+  await store.turn(answer, false, s1)
+  assert.equal(get('a'), '2'); assert.ok(existsSync(at('new')))
+  assert.deepEqual(readdirSync(store.dir).filter(name => name.startsWith('rules-')), [])
+})
+
 test('one file or folder Git cannot read does not stop the others from being saved', async (t) => {
   const { dir, store, put, get, at } = setup(t, { limits: { batchFiles: 2 } })
   for (const n of 'abcde') put(n, '1')

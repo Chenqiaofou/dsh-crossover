@@ -28,6 +28,7 @@ test('frontmatter: scalars, lists, blocks, CRLF and none', () => {
   const { meta, body } = parseFrontmatter('---\r\ndescription: "Fix: it" \r\nargument-hint: [issue] [note]\r\nallowed-tools:\r\n  - Bash(git add:*)\r\n  - Read\r\narguments: [issue, branch]\r\nlong: >\r\n  one\r\n  two\r\n---\r\nBody\r\n')
   assert.deepEqual(meta, { description: 'Fix: it', 'argument-hint': '[issue] [note]', 'allowed-tools': ['Bash(git add:*)', 'Read'], arguments: ['issue', 'branch'], long: 'one two' })
   assert.equal(body, 'Body\n')
+  assert.deepEqual(parseFrontmatter('---\n---\nHello\n\n---\nmore'), { meta: {}, body: 'Hello\n\n---\nmore' })
   assert.deepEqual(parseFrontmatter('Just text\n---\nmore'), { meta: {}, body: 'Just text\n---\nmore' })
 })
 
@@ -49,7 +50,7 @@ test('allowed-tools decides what may run', () => {
   const rules = shellRules('Bash(git status:*), Bash(gh pr view *) Read, Bash(npm test)')
   for (const ok of ['git status', 'git status --short', 'gh pr view 12', 'npm test', 'git status 2>/dev/null || true', `git status "a;b"`]) assert.ok(shellAllowed(ok, rules), ok)
   for (const no of ['git statusx', 'git push', 'npm test --x', 'git status; rm -rf x', 'git status && curl x', 'git status | sh', 'git status $(rm x)', 'git status `rm x`',
-    'git status "$(rm x)"', 'git status > file', 'git status\nrm x', 'git status & rm x', 'X=1 git status', 'git status <(rm x)', '', `git status "x`]) assert.ok(!shellAllowed(no, rules), no)
+    'git status "$(rm x)"', 'git status > file', 'git status\nrm x', 'git status & rm x', 'X=1 git status', 'git status <(rm x)', `git status $'\\'' ; rm x #'`, '', `git status "x`]) assert.ok(!shellAllowed(no, rules), no)
   assert.equal(shellRules('Read, Bash'), true)
   assert.equal(shellRules(['Bash(*)']), true)
   assert.deepEqual(shellRules('BashOutput, Read'), [])

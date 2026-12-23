@@ -137,11 +137,24 @@ test('auto-compact that fails or cannot help never stops the turn or repeats at 
   assert.equal(calls.length, 2); assert.match(warnings.join(), /no model/)
 })
 
+test('auto-compact waits after a failure only while the conversation stays as long', async (t) => {
+  const list = nodes(5000, 60_000, 60_000), { calls, settings, step } = compactSetup(t, {}, list, () => { throw new Error('no model') })
+  await step(); await step(); assert.equal(calls.length, 2)
+  settings.compactAt = 64_000 // the user wants it earlier
+  await step(); assert.equal(calls.length, 4)
+  list.splice(1, 2, { seq: 1, tokens: 3000 }) // shortened by hand
+  await step(); assert.equal(calls.length, 4)
+  list.push({ seq: 2, tokens: 40_000 }, { seq: 3, tokens: 20_000 }) // and grown again
+  await step(); assert.equal(calls.length, 6)
+})
+
 test('relay guard: long conversations that were refused or cut become an overflow DSH can handle', async (t) => {
   assert.ok(saysTooLong({ message: '输入过长' }) && saysTooLong({ status: 413 }) && saysTooLong({ message: "This model's maximum context length is 65536 tokens" }))
   assert.ok(!saysTooLong({ status: 429, message: 'too many tokens' }) && !saysTooLong({ message: 'Rate limit: tokens per minute exceeded' }) && !saysTooLong({ message: '余额不足' }))
   assert.ok(!saysTooLong({ message: 'max_tokens: 200000 > 64000, which is the maximum allowed number of output tokens' }) && !saysTooLong({ status: 401, message: 'maximum number of tokens' }), 'not about the conversation')
   assert.ok(saysTooLong({ message: "'max_tokens' is too large: 8000. This model's maximum context length is 32768 tokens" }))
+  for (const message of ['Upstream took too long to respond', '上游响应时间过长', '等待时间太长，请重试', 'Daily token limit reached']) assert.ok(!saysTooLong({ status: 400, message }), message)
+  assert.ok(saysTooLong({ message: 'took too long: context_length_exceeded' }))
   const last = { got: 50_000, sent: 40_000 } // the service counts more than the estimate
   assert.ok(looksCut({ got: 51_000, sent: 60_000, last }) && !looksCut({ got: 72_000, sent: 60_000, last }) && !looksCut({ got: 9000, sent: 60_000 }) && !looksCut({ got: 50_500, sent: 41_000, last }))
   const list = nodes(10_000, 50_000)
