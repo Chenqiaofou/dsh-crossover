@@ -28,6 +28,8 @@ Claude Code, Codex, Cursor, Gemini CLI, OpenCode, Windsurf and Copilot, plus the
 
 <p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/writing-dark.svg"><img src="docs/writing-light.svg" width="100%" alt="The /polish and /translate commands rewrite a rough sentence"></picture></p>
 
+Four more help in any conversation: `/cost` shows what you have spent, `/recap` where you left off, `/remember` keeps something in mind for every conversation from then on, and `/doctor` says what is wrong when a button is missing.
+
 ## Take only what you need
 
 | For | Package | Undo | Auto-compact | Tell me | Reply style | Other tools | Writing |
@@ -41,7 +43,7 @@ Claude Code, Codex, Cursor, Gemini CLI, OpenCode, Windsurf and Copilot, plus the
 | | `packages/commands` | | | | | ✓ | |
 | | `packages/writing` | | | | ✓ | | ✓ |
 
-For any but the first, add its path:
+`/cost`, `/recap`, `/remember` and `/doctor` are in the first three. For any but the first, add its path:
 
 ```bash
 dsh plugin --profile web add github:chen256843-arch/dsh-crossover#path:/packages/code

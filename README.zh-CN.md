@@ -28,6 +28,8 @@ dsh plugin --profile web add github:chen256843-arch/dsh-crossover
 
 <p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/writing-zh-dark.svg"><img src="docs/writing-zh-light.svg" width="100%" alt="/polish 和 /translate 改写一句随手写的话"></picture></p>
 
+还有四个哪种对话都用得上的：`/cost` 看花了多少钱（人民币），`/recap` 看上次做到哪了，`/remember` 记住一句话，以后每个对话都照做，`/doctor` 在按钮不见了、不好用时检查哪里不对。
+
 ## 只装你要的
 
 | 用来 | 包 | 撤销 | 自动压缩 | 做完叫我 | 回答方式 | 其他工具的命令 | 写作 |
@@ -41,7 +43,7 @@ dsh plugin --profile web add github:chen256843-arch/dsh-crossover
 | | `packages/commands` | | | | | ✓ | |
 | | `packages/writing` | | | | ✓ | | ✓ |
 
-除了第一个，其他的在后面加上路径：
+`/cost`、`/recap`、`/remember`、`/doctor` 在前三个包里都有。除了第一个，其他的在后面加上路径：
 
 ```bash
 dsh plugin --profile web add github:chen256843-arch/dsh-crossover#path:/packages/code

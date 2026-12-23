@@ -52,15 +52,26 @@
 | `/init` | 给项目写一份 `AGENTS.md` |
 | `/review` | 审查改动、PR、分支或某个路径 |
 | `/security-review` | 检查改动有没有安全问题 |
+| `/verify` | 真的把项目跑起来，看能不能用 |
+| `/simplify` | 把刚改的代码收拾干净，功能不变 |
 | `/commit` | 按项目的风格写说明并提交 |
 | `/pr` | 推送分支并创建 PR |
 | `/rewind`、`/diff` | 回退或查看文件改动 |
 | `/commands` | 看从其他工具读到了什么 |
 | `/allow` | 同意刚才那条 `/` 命令要运行的终端命令，只这一次。有命令在等你同意时，菜单里才有它 |
 | `/translate`、`/polish`、`/summarize`、`/email`、`/explain` | 日常写东西 |
+| `/deep-research` | 上网认真查一个问题，多处核对，附来源 |
 | `/save` | 把对话存成 Markdown 文件 |
+| `/cost` | 看这次对话、今天、这个月花了多少钱 |
+| `/recap` | 隔了一阵再回来，看做到哪了、接下来做什么 |
+| `/remember` | 记住一句话，以后每个对话都照做。`/remember undo` 去掉最后一条 |
+| `/doctor` | 检查撤销、自动压缩这些在这里能不能用，不能用的话怎么办 |
 
-像 `/review`、`/polish` 这种提示词命令，可以用你自己的同名文件替换。
+像 `/review`、`/polish` 这种提示词命令，可以用你自己的同名文件替换。它们中英文各有一份，跟着界面语言走。
+
+`/cost` 在中文界面里全部显示人民币，按各家官网价估算。DeepSeek 用官网的人民币价，也分高峰和空闲时段（法定节假日没算）；只有美元价的按 2026-12-22 的央行中间价 6.706 折算，可以用 `dollar` 改。中转站和套餐的实际扣费可能不同，不认识的模型只显示用量，单价可以在[设置](#设置)的 `prices` 里填。用量记在 `~/.dsh/crossover/usage`，只有数字、模型名和对话编号，留一年，不会发到任何地方。
+
+`/remember` 写进 `~/.dsh/AGENTS.md`，DSH 每个对话都会读这个文件。它只动自己加的那几行。
 
 ## 命令安全
 
@@ -75,7 +86,7 @@
 
 ## 设置
 
-按钮会记住自己的设置，开关在界面里的插件页（DSH 0.2.3 及以上）。也可以写在 profile 的 `cordis.patch.yml` 里。下面除了 `tools` 和 `allow` 是例子，其他都是默认值。装的是别的包，就把 `id` 换成那个包的名字。
+按钮会记住自己的设置，开关在界面里的插件页（DSH 0.2.3 及以上）。也可以写在 profile 的 `cordis.patch.yml` 里。下面除了 `tools`、`allow` 和 `prices` 是例子，其他都是默认值。装的是别的包，就把 `id` 换成那个包的名字。
 
 ```yaml
 - id: dsh-crossover
@@ -90,7 +101,11 @@
     compactKeep: 20000              # 最近多少内容原样保留
     relayGuard: true                # 发现中转站截断对话
     awake: false                    # 干活时电脑不休眠
-    bundled: true                   # /init、/review、/security-review、/commit、/pr
+    session: true                   # /cost、/recap、/remember 和 /doctor
+    dollar: 6.706                   # /cost 用的汇率
+    prices:                         # 不认识的模型，或中转站自己的价：币种、输入、输出、缓存命中，每百万 token
+      my-model: [¥, 2, 8, 0.2]
+    bundled: true                   # 自带的提示词命令，比如 /init、/review、/commit
 ```
 
 ## 不支持的

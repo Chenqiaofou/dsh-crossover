@@ -52,15 +52,26 @@ The button at the top of the conversation lists every file changed so far. The a
 | `/init` | Write an `AGENTS.md` for this codebase |
 | `/review` | Review your changes, a pull request, a branch or a path |
 | `/security-review` | Check your changes for security problems |
+| `/verify` | Run the project and see whether it really works |
+| `/simplify` | Tidy up the code that was just changed, without changing what it does |
 | `/commit` | Commit with a message in the project's style |
 | `/pr` | Push the branch and open a pull request |
 | `/rewind`, `/diff` | Undo or show file changes |
 | `/commands` | Show what is loaded from your other tools |
 | `/allow` | Run the shell commands a slash command just asked for, once. It is in the menu only while one waits. |
 | `/translate`, `/polish`, `/summarize`, `/email`, `/explain` | Everyday writing |
+| `/deep-research` | Look into a question on the web, check it in several places and name the sources |
 | `/save` | Save the conversation as a Markdown file |
+| `/cost` | What this conversation, today and this month cost |
+| `/recap` | Where you left off and what comes next |
+| `/remember` | Something every conversation should know from now on. `/remember undo` takes the last one back |
+| `/doctor` | Whether undo, auto-compact and the rest work here, and what to do if not |
 
-A file of yours with the same name replaces any command that is a prompt, such as `/review` or `/polish`.
+A file of yours with the same name replaces any command that is a prompt, such as `/review` or `/polish`. They come in English and Chinese and follow the language of the app.
+
+`/cost` is an estimate at list prices, with DeepSeek's busy and quiet hours but not Chinese holidays. It is one sum in dollars, or in yuan when the app is in Chinese, converted at 6.706, the official middle rate of 2026-12-22; `dollar` in the settings changes that. A relay or a plan can charge something else. For a model it does not know, it shows the tokens; you can add the price in the [settings](#settings) under `prices`. What was used is written to `~/.dsh/crossover/usage` for a year: only numbers, model names and conversation ids, and nothing is sent anywhere.
+
+`/remember` writes to `~/.dsh/AGENTS.md`, which DSH reads for every conversation, and only touches the lines it added.
 
 ## Shell commands and safety
 
@@ -75,7 +86,7 @@ Rules and skills steer the agent, so look through a repository you do not trust 
 
 ## Settings
 
-Every button keeps its own setting, and the switches are on the plugin's page in the app (DSH 0.2.3 and later). These can also be set in the profile's `cordis.patch.yml`. The values shown are the defaults, except `tools` and `allow`, which are examples. With another package, use its name as the `id`.
+Every button keeps its own setting, and the switches are on the plugin's page in the app (DSH 0.2.3 and later). These can also be set in the profile's `cordis.patch.yml`. The values shown are the defaults, except `tools`, `allow` and `prices`, which are examples. With another package, use its name as the `id`.
 
 ```yaml
 - id: dsh-crossover
@@ -90,7 +101,11 @@ Every button keeps its own setting, and the switches are on the plugin's page in
     compactKeep: 20000              # how much recent text stays word for word
     relayGuard: true                # notice when a relay cuts the conversation
     awake: false                    # keep the computer awake while an agent works
-    bundled: true                   # /init, /review, /security-review, /commit and /pr
+    session: true                   # /cost, /recap, /remember and /doctor
+    dollar: 6.706                   # yuan per dollar, for /cost
+    prices:                         # for models it does not know, or a relay's own: currency, input, output, cache hit, per million tokens
+      my-model: [$, 0.3, 1.2, 0.03]
+    bundled: true                   # the prompts that come with it, such as /init, /review and /commit
 ```
 
 ## Not supported
