@@ -129,7 +129,8 @@ export class Snapshots {
     try { return await this.scan() } catch (error) {
       if (!error.git) throw error
       // A damaged index, or a lock from a Git that was stopped: start over once.
-      for (const file of [this.index, `${this.index}.lock`]) rmSync(file, { force: true })
+      // On Windows that fails while the stopped one is still closing its files. Then the next message tries again.
+      try { for (const file of [this.index, `${this.index}.lock`]) rmSync(file, { force: true }) } catch { throw error }
       return this.scan()
     }
   }
