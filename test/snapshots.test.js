@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { Snapshots } from '../lib/snapshots.js'
+import { findGit, forgetOldProjects, Snapshots } from '../lib/snapshots.js'
 
 function setup(t, { git = true, limits } = {}) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'dsh-snap-'))), root = join(dir, 'repo')
@@ -28,7 +28,7 @@ test('rewind restores edits, additions, deletions, bytes, modes and links, and c
   put('win.txt', 'changed'); put('x.bin', 'changed'); put('src/a.js', 'two'); rmSync(at('gone.txt')); put('new/deep/file.txt', 'new'); chmodSync(at('run.sh'), 0o644); rmSync(at('link')); put('link', 'file now'); rmSync(at('名字 1.txt'))
   assert.equal((await store.before({ ...s1, prompt: 'again' })).n, 2)
   const result = await store.restore(first, s1)
-  assert.deepEqual(result.removed, ['new/deep/file.txt']); assert.deepEqual(result.left, []); assert.equal(result.restored.length, 7)
+  assert.deepEqual(result.removed, ['new/deep/file.txt']); assert.deepEqual(result.left, []); assert.equal(result.restored.length, process.platform === 'win32' ? 6 : 7) // Windows has no executable bit, so run.sh is the same
   assert.equal(get('win.txt'), 'a\r\nb\r\n'); assert.deepEqual([...readFileSync(at('x.bin'))], [0, 13, 10, 255]); assert.equal(get('src/a.js'), 'one'); assert.equal(get('gone.txt'), 'keep me'); assert.equal(get('名字 1.txt'), '中文')
   assert.ok(!existsSync(at('new'))); if (process.platform !== 'win32') assert.equal(statSync(at('run.sh')).mode & 0o111, 0o111)
   assert.equal(execFileSync('git', ['status', '--porcelain=v2'], { cwd: root }).toString(), gitBefore, 'the project repository is untouched')
@@ -71,6 +71,7 @@ test('history follows a taken-back message, numbering continues, and old copies 
   put('a.txt', '1'); await store.before({ session: 'old', prompt: 'p1' }); put('a.txt', '2'); await store.before({ session: 'old', prompt: 'p2' })
   assert.equal((await store.before({ session: 'other', prompt: 'x' })).n, 1)
   assert.equal((await store.before({ session: 'child', parent: 'old', prompt: 'p3' })).n, 3)
+  await store.serial(() => {}) // old copies go after the message
   assert.deepEqual((await store.history('child', 'old')).map(s => s.prompt), ['p2', 'p3'])
   put('a.txt', '2\n3'); put('b.bin', Buffer.from([0, 1]))
   const [base] = await store.history('child', 'old')
@@ -107,4 +108,95 @@ test('one answer can be taken back and put back, without touching what changed l
   assert.deepEqual(await store.turn(answer, true, s1), { restored: [], removed: [], left: [] }, 'a second time does nothing')
   await store.turn(answer, false, s1)
   assert.equal(get('a.txt'), '2'); assert.equal(get('dir/in.txt'), 'x'); assert.equal(get('new/c.txt'), 'c'); assert.equal(get('b.txt'), 'my own edit')
+})
+
+test('undo never deletes a file that was there but not saved', async (t) => {
+  const { store, put, get, at } = setup(t, { limits: { fileBytes: 100 } })
+  put('.gitignore', '.env\n'); put('sub/.gitignore', 'local.json\n'); put('sub/local.json', 'mine'); put('.env', 'SECRET'); put('big.txt', 'x'.repeat(200)); put('a', '1')
+  const start = await store.before(s1)
+  assert.deepEqual(start.unsaved, ['big.txt'])
+  // The answer stops ignoring files, in one place by deleting the rules, and makes a big file small.
+  put('.gitignore', ''); rmSync(at('sub/.gitignore')); put('big.txt', 'small'); put('a', '2'); put('new', 'n')
+  const answer = await store.answered(start, { ids: ['m'] })
+  const { restored, removed, left } = await store.turn(answer, true, s1)
+  assert.deepEqual([restored.sort(), removed, left.sort()], [['.gitignore', 'a', 'sub/.gitignore'], ['new'], ['.env', 'sub/local.json']])
+  assert.equal(get('.env'), 'SECRET'); assert.equal(get('sub/local.json'), 'mine'); assert.equal(get('big.txt'), 'small')
+  await store.turn(answer, false, s1)
+  assert.equal(get('a'), '2'); assert.ok(!existsSync(at('sub/.gitignore')))
+  await store.restore((await store.history('s1')).find(s => s.kind === 'message'), s1)
+  assert.equal(get('.env'), 'SECRET'); assert.equal(get('sub/local.json'), 'mine'); assert.equal(get('big.txt'), 'small'); assert.equal(get('a'), '1')
+})
+
+test('one file or folder Git cannot read does not stop the others from being saved', async (t) => {
+  const { dir, store, put, get, at } = setup(t, { limits: { batchFiles: 2 } })
+  for (const n of 'abcde') put(n, '1')
+  put('data/in.txt', '1')
+  await store.before(s1)
+  renameSync(at('data'), join(dir, 'moved')); symlinkSync(join(dir, 'moved'), at('data'), 'junction'); put('a', '2')
+  const second = await store.before(s1)
+  assert.equal((await store.now()).has('data/in.txt'), false)
+  // What Windows says about a file that another program has locked.
+  const git = store.git
+  store.git = function (args, options) {
+    if (args.includes('--add') && options.input.split('\0').includes('c')) return Promise.reject(Object.assign(new Error('locked'), { git: true, path: 'c' }))
+    return git.call(this, args, options)
+  }
+  put('a', '3'); put('c', '3'); put('e', '3')
+  const third = await store.before(s1)
+  assert.deepEqual(third.unsaved, ['c'])
+  await store.restore(second, s1)
+  assert.deepEqual(['a', 'c', 'e'].map(get), ['2', '3', '1'], 'the locked one stays as it is')
+})
+
+test('files that cannot be put back are named, and the others are put back', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async (t) => {
+  const { store, put, get, at } = setup(t)
+  put('a', '1'); put('ro/x', '1')
+  const start = await store.before(s1)
+  put('a', '2'); rmSync(at('ro/x')); put('ro/new', 'n'); chmodSync(at('ro'), 0o555)
+  try {
+    const { restored, removed, left } = await store.restore(start, s1)
+    assert.deepEqual([restored, removed, left.sort()], [['a'], [], ['ro/new', 'ro/x']]); assert.equal(get('a'), '1')
+  } finally { chmodSync(at('ro'), 0o755) }
+})
+
+test('copies recover from a lock that was left behind', async (t) => {
+  const { store, put } = setup(t)
+  put('a', '1'); await store.before(s1)
+  writeFileSync(`${store.index}.lock`, ''); put('a', '2')
+  assert.equal((await store.before(s1)).n, 2)
+  store.limits.timeoutMs = 1
+  await assert.rejects(store.before(s1), /too long/)
+  store.limits.timeoutMs = 15_000
+  assert.equal((await store.before(s1)).n, 3)
+})
+
+test('old copies free their space, and saving goes on meanwhile', async (t) => {
+  const { store, put } = setup(t, { limits: { keep: 3 } })
+  store.dropped = 49
+  for (const n of '1234567') { put('a', n); await store.before({ ...s1, prompt: n }) }
+  await store.serial(() => {})
+  assert.deepEqual((await store.history('s1')).map(s => s.prompt), ['5', '6', '7']); assert.ok(existsSync(join(store.dir, 'last-gc'))); assert.ok(store.dropped < 49)
+  await new Promise(done => setTimeout(done, 500))
+  assert.equal((await store.before(s1)).n, 8)
+})
+
+test('an answer that never ended is marked, and a very large one is noted without its files', async (t) => {
+  const { store, put } = setup(t, { limits: { answerFiles: 2 } })
+  put('a', '1')
+  const start = await store.before(s1)
+  assert.equal((await store.history('s1'))[0].open, true)
+  for (const n of 'abc') put(n, '2')
+  const answer = await store.answered(start, { ids: ['m'] })
+  assert.deepEqual([answer.large, answer.files], [true, []]); assert.equal((await store.history('s1'))[0].open, undefined)
+})
+
+test('Git is found by its full path, and copies of forgotten projects are removed', async (t) => {
+  const sep = process.platform === 'win32' ? ';' : ':', base = process.platform === 'win32' ? 'C:\\' : '/', seen = []
+  findGit({ path: ['.', '', `${base}one`, `"${base}two"`].join(sep), exists: (p) => { seen.push(p); return false } })
+  assert.ok(seen.length >= 2 && seen.every(p => p.startsWith(base) || /Program Files/.test(p))); assert.ok(seen[1].startsWith(join(base, 'two')))
+  const { dir } = setup(t), all = join(dir, 'dsh/crossover/snapshots'), old = new Date(Date.now() - 31 * 86_400_000)
+  for (const n of ['0123456789abcdef', 'fedcba9876543210', 'something else', 'old-1']) mkdirSync(join(all, n), { recursive: true })
+  for (const n of ['0123456789abcdef', 'something else']) utimesSync(join(all, n), old, old)
+  await forgetOldProjects(join(dir, 'dsh'))
+  assert.deepEqual(readdirSync(all).sort(), ['fedcba9876543210', 'something else'])
 })

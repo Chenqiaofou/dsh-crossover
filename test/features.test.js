@@ -12,6 +12,7 @@ import { ROUTE, start as startRewind } from '../lib/features/rewind.js'
 import { fileName, transcript } from '../lib/features/writing.js'
 import * as code from '../packages/code/lib/index.js'
 import * as daily from '../packages/daily/lib/index.js'
+import { Snapshots } from '../lib/snapshots.js'
 import { fakeDsh, until } from './fake.js'
 
 function folder(t) {
@@ -77,7 +78,7 @@ test('an older DSH without some services keeps every other feature', async (t) =
 test('/save and the writing prompts', async (t) => {
   const say = (type, text, source) => ({ type, data: { message: { content: [{ type: 'text', text }], ...source ? { source } : {} } } })
   assert.equal(transcript([say('system/message', 'no'), say('user/message', 'Q', { kind: 'user' }), say('user/message', 'attached', { kind: 'dsh-crossover' }), say('assistant/message', 'A'), { type: 'assistant/message', data: { message: { content: [{ type: 'tool_use' }] } } }]), '## You\n\nQ\n\n## Assistant\n\nA')
-  assert.equal(fileName('../../a:b?.md', 'x'), 'a b'); assert.equal(fileName('CON', 'x'), 'x'); assert.equal(fileName('报告 1.', 'x'), '报告 1'); assert.equal(fileName('C:\\x\\note', 'x'), 'note')
+  assert.equal(fileName('../../a:b?.md', 'x'), 'a b'); assert.equal(fileName('CON', 'x'), 'x'); assert.equal(fileName('con.notes', 'x'), 'x'); assert.equal(fileName('报告 1.', 'x'), '报告 1'); assert.equal(fileName('C:\\x\\note', 'x'), 'note')
   const dir = folder(t), dsh = fakeDsh()
   daily.apply(dsh.ctx, {})
   const agent = dsh.agent(join(dir, 'repo'), { events: [say('user/message', 'Q')] })
@@ -123,6 +124,13 @@ test('auto-compact runs at the chosen length and keeps recent text', async (t) =
   assert.deepEqual(warnings, []); assert.ok(agent)
 })
 
+test('auto-compact does not wait after a long latest reply that has to stay', async (t) => {
+  const list = nodes(5000, 500, 60_000), { calls, step } = compactSetup(t, { compactAt: 32_000 }, list, (start, end, all) => { all.splice(start, end - start + 1, { seq: start, tokens: 3000 }) })
+  await step(); assert.deepEqual(calls, [], 'and what a tool just returned is not cut either')
+  list.push({ seq: 3, tokens: 10 }, { seq: 4, tokens: 10 }) // one short message and its answer
+  await step(); assert.deepEqual(calls, ['prune', [1, 2]])
+})
+
 test('auto-compact that fails or cannot help never stops the turn or repeats at every step', async (t) => {
   const { calls, warnings, step } = compactSetup(t, {}, nodes(5000, 60_000, 60_000), () => { throw new Error('no model') })
   assert.equal(await step(), 'went on'); assert.equal(await step(), 'went on')
@@ -132,6 +140,8 @@ test('auto-compact that fails or cannot help never stops the turn or repeats at 
 test('relay guard: long conversations that were refused or cut become an overflow DSH can handle', async (t) => {
   assert.ok(saysTooLong({ message: '输入过长' }) && saysTooLong({ status: 413 }) && saysTooLong({ message: "This model's maximum context length is 65536 tokens" }))
   assert.ok(!saysTooLong({ status: 429, message: 'too many tokens' }) && !saysTooLong({ message: 'Rate limit: tokens per minute exceeded' }) && !saysTooLong({ message: '余额不足' }))
+  assert.ok(!saysTooLong({ message: 'max_tokens: 200000 > 64000, which is the maximum allowed number of output tokens' }) && !saysTooLong({ status: 401, message: 'maximum number of tokens' }), 'not about the conversation')
+  assert.ok(saysTooLong({ message: "'max_tokens' is too large: 8000. This model's maximum context length is 32768 tokens" }))
   const last = { got: 50_000, sent: 40_000 } // the service counts more than the estimate
   assert.ok(looksCut({ got: 51_000, sent: 60_000, last }) && !looksCut({ got: 72_000, sent: 60_000, last }) && !looksCut({ got: 9000, sent: 60_000 }) && !looksCut({ got: 50_500, sent: 41_000, last }))
   const list = nodes(10_000, 50_000)
@@ -195,6 +205,7 @@ test('the button under an answer: undo, put back, leave later edits alone, one n
   assert.deepEqual(now.answers.r1, { total: 3, undo: 3, redo: 0, names: ['a', 'b', 'c'] }); assert.deepEqual(now.answers['r1-1'], now.answers.r1)
   assert.deepEqual(now.messages, [], 'the button under the answer is enough')
   agent.status = 'running'; assert.match((await call('answer', { message: 'r1', back: true })).problem, /still working/); agent.status = 'idle'
+  const other = dsh.agent(root); other.status = 'running'; assert.match((await call('answer', { message: 'r1', back: true })).problem, /Another conversation/); assert.match((await call('rewind', { message: 'q1' })).problem, /Another conversation/); other.status = 'idle'
   assert.deepEqual(await call('answer', { message: 'r1', back: true }), { code: 200, restored: 2, removed: 1, left: [] })
   assert.equal(read('a'), '1'); assert.ok(!existsSync(at('c'))); assert.equal((await call('status')).answers.r1.redo, 3)
   assert.equal(agent.said.length, 1); assert.match(agent.said[0].content[0].text, /a, b, c/)
@@ -217,6 +228,12 @@ test('the button under an answer: undo, put back, leave later edits alone, one n
   await turn(2, () => {}); await turn(3, () => writeFileSync(at('a'), '3'), 'aborted')
   now = await call('status')
   assert.equal(now.answers.r2, undefined, 'no button when nothing changed'); assert.equal(now.answers.r3.undo, 1, 'a stopped answer can be undone too'); assert.ok(now.messages.includes('q1'))
+  // DSH crashes in the middle of an answer: no button for the answer, so there is one for going back to before it.
+  await dsh.run('agent/pre-step', { agent, step: 1, messages: [{ id: 'n4', source: { kind: 'x' }, content: [{ type: 'text', text: 'a note' }] }, { id: 'q4', source: { kind: 'user' }, content: [{ type: 'text', text: 'mine' }] }] }); writeFileSync(at('a'), '4')
+  assert.ok(!(await call('status')).messages.includes('q4'), 'not while it is being written')
+  const store = new Snapshots(root, { dshHome: process.env.DSH_HOME }); assert.equal((await store.history(agent.session.id)).findLast(s => s.kind === 'message').prompt, 'mine')
+  dsh.emit('agent/disposed', { agent }); assert.ok((await call('status')).messages.includes('q4'))
+  assert.equal((await call('rewind', { message: 'q4' })).restored, 1); assert.equal(read('a'), '3'); assert.ok((await call('status')).messages.includes('q4'), 'still there, to undo it')
   assert.equal((await call('answer', { message: 'nope' })).problem !== undefined, true)
   assert.equal((await call('status', {}, { kind: 'guest' })).code, 403); assert.equal((await call('status', {}, { type: 'text/plain' })).code, 405); assert.equal((await call('constructor')).code, 400)
   dsh.ctx.dispose()

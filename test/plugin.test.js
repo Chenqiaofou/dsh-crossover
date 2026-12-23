@@ -6,8 +6,8 @@ import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { bundled, commandRoots, load, resolveCommands, scan } from '../lib/discover.js'
 import { ApprovalNeeded, renderCommand } from '../lib/render.js'
-import { argumentSubstituter, codexSubstitute, fileReferences, geminiSegments, opencodeSubstituter, parseFrontmatter, parseTomlStrings, segments, shellAllowed, shellQuote, shellRules, splitArguments } from '../lib/template.js'
-import { homes } from '../lib/tools.js'
+import { argumentSubstituter, codexSubstitute, fileReferences, forPowershell, geminiSegments, opencodeSubstituter, parseFrontmatter, parseTomlStrings, segments, shellAllowed, shellQuote, shellRules, simpleCommands, splitArguments } from '../lib/template.js'
+import { homes, projectRoot } from '../lib/tools.js'
 
 const fill = (text, args, names) => argumentSubstituter(args, names).substitute(text)
 
@@ -58,6 +58,7 @@ test('allowed-tools decides what may run', () => {
 
 test('file references skip code, emails and trailing punctuation', () => {
   assert.deepEqual(fileReferences('See @src/a.js, (@b.md) and me@x.com `@no` ```\n@no2\n``` @"with space.txt".'), ['src/a.js', 'b.md', 'with space.txt'])
+  assert.deepEqual(fileReferences('看 @src/a.js。'), ['src/a.js'])
 })
 
 test('renders arguments, shell output and files together', async (t) => {
@@ -125,20 +126,21 @@ test('every tool is found, and shared names never collide', (t) => {
     ship: 'dsh', 'claude-ship': 'claude', 'opencode-ship': 'opencode', same: 'opencode', 'git-fix': 'gemini', draft: 'codex', deploy: 'windsurf', 'test-it': 'copilot',
     'claude-plan': 'claude', commit: 'claude', init: 'bundled', pr: 'bundled', 'security-review': 'bundled',
   })
-  assert.deepEqual(skipped.map(s => s.reason.replace(dir, '')).sort(), ['both /ship and /cursor-ship are taken', 'it has no prompt = "..." entry', 'same text as /repo/.opencode/commands/same.md'])
+  assert.deepEqual(skipped.map(s => s.reason.replace(dir, '').replaceAll('\\', '/')).sort(), ['both /ship and /cursor-ship are taken', 'it has no prompt = "..." entry', 'same text as /repo/.opencode/commands/same.md'])
   const only = scan(commandRoots(join(dir, 'repo'), { h: testHomes(dir), tools: ['gemini'] })).files
   assert.deepEqual([...new Set(only.map(f => f.tool))], ['dsh', 'gemini'])
+  assert.deepEqual(commandRoots(dir, { h: testHomes(dir), tools: [] }), commandRoots(dir, { h: testHomes(dir) }), 'DSH turns a list that is not set into an empty one')
 })
 
 test('Gemini CLI: TOML, {{args}}, !{command} and @{file}', async (t) => {
   assert.deepEqual(parseTomlStrings('# c\ndescription = "a \\"b\\" # c" # d\nn = 3\nprompt = """\nHi \\u0041 \\\n   there "q" ""\n"""\nlit = \'\'\'\nraw \\n\'\'\'\n[s]\nprompt = "no"\n'),
     { description: 'a "b" # c', prompt: 'Hi A there "q" ""\n', lit: 'raw \\n' })
   assert.deepEqual(geminiSegments('a !{echo {x}} @{p} !{open').map(s => s.kind), ['text', 'shell', 'text', 'file', 'text'])
-  const cwd = join(project(t, { 'repo/doc.md': 'DOC {{args}}', 'secret.txt': 'S' }), 'repo'), env = { cwd, run: run(cwd), allow: ['Bash(echo:*)'] }
+  const cwd = join(project(t, { 'repo/doc.md': 'DOC {{args}}', 'secret.txt': 'S' }), 'repo'), env = { cwd, run: run(cwd), powershell: false, allow: ['Bash(echo:*)'] }
   assert.equal(await renderCommand(command('Do {{args}}: !{echo {{args}}} @{doc.md} @{../secret.txt}', {}, 'gemini'), `it's $(whoami); ls`, env),
     `Do it's $(whoami); ls: it's $(whoami); ls <file path="doc.md">\nDOC {{args}}\n</file> @{../secret.txt}`)
   assert.equal(await renderCommand(command('Log it', {}, 'gemini'), '1.2 added', env), 'Log it\n\n/x 1.2 added')
-  assert.equal(shellQuote(`it's`, true), `'it''s'`)
+  assert.equal(shellQuote(`it's`, true), `'it''s'`); assert.equal(shellQuote('it’s', true), `'it’’s'`)
 })
 
 test('Codex, OpenCode and the plain formats', async (t) => {
@@ -160,4 +162,25 @@ test('every bundled command renders in a fresh repository without commits', asyn
   const { files } = scan([bundled('coding'), bundled('writing')])
   assert.equal(files.length, 10)
   for (const file of files) assert.ok((await renderCommand({ name: 'b', path: file.path, ...load(file.path) }, 'note', { cwd, run: run(cwd) })).length > 200)
+})
+
+test('PowerShell on Windows: "|| true", /dev/null, and what may run', async (t) => {
+  const cwd = join(project(t, {}), 'repo'), ran = []
+  const env = { cwd, powershell: true, run: async (c) => { ran.push(c); return { exitCode: /HEAD|log/.test(c) ? 1 : 0, output: 'out' } } }
+  for (const file of scan([bundled('coding')]).files) await renderCommand({ name: 'b', path: file.path, ...load(file.path) }, '', env)
+  assert.ok(ran.includes('git diff --stat HEAD') && ran.includes('git log --oneline -10') && !ran.some(c => c.includes('||')))
+  assert.deepEqual(forPowershell('git status 2>/dev/null'), { command: 'git status 2>$null', mayFail: false })
+  await assert.rejects(renderCommand(command('!`git log`', { 'allowed-tools': 'Bash' }), '', env), /exit code 1/)
+  const rules = shellRules('Bash(git diff:*)'), tricky = 'git diff "\\"; rm x; \\""'
+  assert.ok(shellAllowed('git diff src\\a.js', rules, true)); assert.ok(!shellAllowed('git diff \\; rm x', rules, true)); assert.ok(!shellAllowed('git diff ”; rm x; ”', rules, true))
+  assert.ok(!shellAllowed(tricky, rules, true)); assert.equal(simpleCommands(tricky).length, 1, 'one command for a POSIX shell')
+})
+
+test('a home folder that is a Git repository is not the project of everything in it', (t) => {
+  const dir = project(t, { 'home/work/pkg/a.txt': 'a', 'home/code/b.txt': 'b' }), before = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE }
+  t.after(() => { for (const [k, v] of Object.entries(before)) v === undefined ? delete process.env[k] : process.env[k] = v })
+  Object.assign(process.env, { HOME: join(dir, 'home'), USERPROFILE: join(dir, 'home') })
+  mkdirSync(join(dir, 'home/.git')); mkdirSync(join(dir, 'home/code/.git'))
+  assert.equal(projectRoot(join(dir, 'home/work/pkg')), join(dir, 'home/work/pkg'))
+  assert.equal(projectRoot(join(dir, 'home/code')), join(dir, 'home/code'))
 })
