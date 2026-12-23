@@ -1,6 +1,6 @@
 {
   "name": "dsh-crossover",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Comforts from other AI tools for DeepSeek Harness: auto-compact at your own limit, restore files, notifications, reply style, and the commands, rules and skills of other coding tools.",
   "type": "module",
   "main": "lib/index.js",

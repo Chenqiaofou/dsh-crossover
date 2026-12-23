@@ -39,7 +39,8 @@ The button at the top of the conversation lists every file changed so far. The a
 `/rewind` lists your messages. `/rewind 2` puts the files back as they were before message 2, and `/rewind undo` takes that back. The conversation stays, and the agent is told that the files changed.
 
 - `/rewind` and the arrow restore the whole project, so edits you or another session made since then are undone as well.
-- Files ignored by Git, such as `.env`, and files over 10 MB are not saved and not touched.
+- Files ignored by Git, such as `.env`, files over 10 MB and files another program has locked are not saved and not touched.
+- While another session is working in the same project, going back has to wait until it is done.
 - Copies are kept in `~/.dsh/crossover/snapshots` for 30 days, up to 400 per project. Delete that folder to remove them.
 - It needs Git installed, but the project does not have to use it. Your home folder, and projects over 20,000 files or 500 MB, are not saved.
 - In a test with 10,000 small files, the first save took 3 seconds and later ones 0.1.
@@ -54,7 +55,7 @@ The button at the top of the conversation lists every file changed so far. The a
 | `/commit` | Commit with a message in the project's style |
 | `/pr` | Push the branch and open a pull request |
 | `/rewind`, `/diff` | Undo or show file changes |
-| `/commands`, `/context` | Show what is loaded, or how many tokens the conversation uses |
+| `/commands` | Show what is loaded from your other tools |
 | `/allow` | Run the shell commands a slash command just asked for, once. It is in the menu only while one waits. |
 | `/translate`, `/polish`, `/summarize`, `/email`, `/explain` | Everyday writing |
 | `/save` | Save the conversation as a Markdown file |
