@@ -8,10 +8,11 @@ import { findGit, forgetOldProjects, Snapshots } from '../lib/snapshots.js'
 
 function setup(t, { git = true, limits } = {}) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'dsh-snap-'))), root = join(dir, 'repo')
-  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })) // Windows waits for a Git that still runs
   mkdirSync(root)
   if (git) execFileSync('git', ['init', '-q'], { cwd: root })
   const store = new Snapshots(root, { dshHome: join(dir, 'dsh'), limits })
+  // Windows does not delete a folder while Git still works in it.
+  t.after(async () => { await store.serial(() => {}); await store.cleaning; rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) })
   const at = p => join(root, p)
   return { dir, root, store, at, put: (p, text) => { mkdirSync(join(at(p), '..'), { recursive: true }); writeFileSync(at(p), text) }, get: p => readFileSync(at(p), 'utf8') }
 }
@@ -176,7 +177,6 @@ test('old copies free their space, and saving goes on meanwhile', async (t) => {
   for (const n of '1234567') { put('a', n); await store.before({ ...s1, prompt: n }) }
   await store.serial(() => {})
   assert.deepEqual((await store.history('s1')).map(s => s.prompt), ['5', '6', '7']); assert.ok(existsSync(join(store.dir, 'last-gc'))); assert.ok(store.dropped < 49)
-  await new Promise(done => setTimeout(done, 500))
   assert.equal((await store.before(s1)).n, 8)
 })
 
