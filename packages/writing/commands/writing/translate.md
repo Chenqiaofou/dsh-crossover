@@ -12,3 +12,12 @@ Translate the following. If a target language is named, use it; otherwise transl
 - If a file is named, save the translation next to it with the language in the file name, and leave the original alone.
 
 $ARGUMENTS
+<!-- 中文 -->
+翻译下面的内容。指定了语言就按指定的来；没指定的话，中文翻成英文，其他语言翻成中文。
+
+- 像母语的人那样说，不要逐字翻。
+- 排版、名字、数字、链接和代码保持原样。
+- 只给译文。只有某句话可能有两种意思时，才在后面简短说明。
+- 如果给的是文件，译文存在它旁边，文件名里带上语言，原文件不要动。
+
+$ARGUMENTS
