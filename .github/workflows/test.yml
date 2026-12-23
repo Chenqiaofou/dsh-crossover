@@ -14,9 +14,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest]
         node: [22, 24]
+        # One of each kind of Mac: there are few of them, and a run that waits too long is cancelled.
         include:
+          - os: macos-latest
+            node: 22
           - os: macos-15-intel
             node: 24
     runs-on: ${{ matrix.os }}
