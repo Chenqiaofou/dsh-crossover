@@ -1,12 +1,18 @@
-<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/hero-zh-dark.svg"><img src="docs/hero-zh-light.svg" width="100%" alt="一镜到底看 DSH 窗口，镜头跟着鼠标走过每个按钮：文件旁边的撤销、对话长度的滑块、做完叫我、回答长短，还有别的工具的命令。"></picture></p>
+# dsh-crossover
 
-<p align="center"><a href="README.md">English</a> · 简体中文</p>
+**AI 改坏了文件？点一下就撤销。**
+
+[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 插件。**撤销**按钮就在 AI 改过的文件旁边，装上就能用，不用设置。它还能按你定的长度自动压缩对话，任务做完了叫你，算出花了多少人民币。
+
+[English](README.md) · 简体中文
+
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/hero-zh-dark.svg"><img src="docs/hero-zh-light.svg" width="100%" alt="一镜到底看 DSH 窗口，镜头跟着鼠标走过每个按钮：文件旁边的撤销、对话长度的滑块、做完叫我、回答长短，还有别的工具的命令。"></picture></p>
 
 ```bash
 dsh plugin --profile web add github:chen256843-arch/dsh-crossover
 ```
 
-`web` 换成你用的 profile（桌面版是 `desktop`），装好重启 DSH。也可以在界面里打开 **插件 → 添加插件**，填 `github:chen256843-arch/dsh-crossover`。
+`web` 换成你用的 profile（桌面版是 `desktop`），装好重启 DSH。也可以在界面里打开 **插件 → 添加插件**，填 `github:chen256843-arch/dsh-crossover`。撤销要用到 Git，电脑上没装的话，`/doctor` 会告诉你怎么装。
 
 <p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/undo-zh-dark.svg"><img src="docs/undo-zh-light.svg" width="100%" alt="AI 把页面改乱了，点文件旁边的撤销就回来了"></picture></p>
 
@@ -58,6 +64,8 @@ dsh plugin --profile web add github:chen256843-arch/dsh-crossover#path:/packages
 | 0.2.3 及以上 | 全部 |
 | 0.1.7 到 0.2.2 | 没有撤销按钮和通知，可以输入 `/rewind` 退回文件，其他照常 |
 
-在 macOS 上用 0.1.7、0.2.2、0.2.3、0.3.0 实际跑过，测试时用的是假模型。DSH 启动时间：装了 0.61 秒，不装 0.59 秒。Windows 和 Linux 的写法都考虑到了，但还没有人在真机上试过，遇到问题请[告诉我](https://github.com/chen256843-arch/dsh-crossover/issues)。
+在 macOS 上用 0.1.7、0.2.2、0.2.3、0.3.0 实际跑过，测试时用的是假模型。DSH 启动时间：装了 0.61 秒，不装 0.59 秒。Windows 和 Linux 上自动测试也通过了，但还没有人在真机上手动试过，遇到问题请[告诉我](https://github.com/chen256843-arch/dsh-crossover/issues)。
+
+如果它帮你救回过文件，欢迎点个星，让更多人看到。
 
 [MIT](LICENSE) 许可。和 DeepSeek 以及上面这些工具的开发商没有关联。
