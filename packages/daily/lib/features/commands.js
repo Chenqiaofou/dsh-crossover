@@ -1,5 +1,5 @@
 /** Slash commands, rules and skills written for other coding tools. */
-import { bundled, commandRoots, load, scan } from '../discover.js'
+import { bundled, commandRoots, inLanguage, load, scan } from '../discover.js'
 import { ApprovalNeeded, CommandError, renderCommand } from '../render.js'
 import { scanRules } from '../rules.js'
 import { cwdOf, fail, isRemote, message, ok, some } from '../shared.js'
@@ -46,6 +46,7 @@ export function commandRunner(ctx, env) {
       try {
         // Read again, so an edit made a moment ago counts.
         const command = { ...entry, ...load(entry.path, entry.tool) }
+        if (entry.scope === 'bundled') command.body = inLanguage(command.body, l('en', 'zh') === 'zh')
         const text = await renderCommand(command, rawInput, {
           l, cwd, sessionId: agent.session.id, allow: env.config.allow, approved, allowName: env.registrar.own(agent, 'allow'), ...shellFor(agent, cwd, signal),
         })
@@ -119,6 +120,15 @@ export function start(ctx, env) {
   }), 'command files')
 
   ctx.inject(['skills'], (scoped) => { scoped.skills.registerProvider(control => skills.create(control)) })
+
+  const check = (agent) => {
+    if (!env.get('commands')) return []
+    env.registrar.refresh(agent)
+    const { files, skipped = [] } = env.registrar.mounted.get(agent.id) ?? {}, own = [...files?.values() ?? []].filter(c => c.scope !== 'bundled').length
+    const rules = rulesFor(agent).rules.length, found = env.get('skills') && !isRemote(ctx, agent) ? skillFiles(cwdOf(ctx, agent), options).length : 0
+    return [{ ok: true, text: l(`From other tools: ${own} commands, ${rules} rule files, ${found} skills${skipped.length ? `. ${skipped.length} files were not loaded, ` : '. '}/${env.registrar.own(agent, 'commands')} says which`, `从其他工具读到 ${own} 个命令、${rules} 份规则、${found} 个技能${skipped.length ? `，另有 ${skipped.length} 个没载入` : ''}，/${env.registrar.own(agent, 'commands')} 看明细`) }]
+  }
+  ctx.effect(() => { env.checks?.add(check); return () => env.checks?.delete(check) }, 'commands check')
 
   const withRules = new Map()
   const addRules = (agent) => {

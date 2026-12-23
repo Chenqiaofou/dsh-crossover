@@ -2,7 +2,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { bundled, scan } from '../discover.js'
-import { cwdOf, fail, isRemote, ok } from '../shared.js'
+import { cwdOf, fail, isRemote, ok, readEvents } from '../shared.js'
 import { commandRunner } from './commands.js'
 
 const textOf = content => (Array.isArray(content) ? content : []).filter(b => b?.type === 'text' && typeof b.text === 'string').map(b => b.text).join('\n').trim()
@@ -23,9 +23,6 @@ export function fileName(wanted, fallback) {
   const clean = basename(wanted.replaceAll('\\', '/')).replace(/\.md$/i, '').replace(/[<>:"/\\|?*\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').replace(/[. ]+$/, '').trim().slice(0, 80)
   return clean && !/^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(clean) ? clean : fallback
 }
-
-/** DSH before 0.2.3 only has the synchronous form. */
-const readEvents = async session => await session.readEvents?.() ?? session.snapshotEvents()
 
 export function start(ctx, env) {
   const runner = commandRunner(ctx, env), { l } = env

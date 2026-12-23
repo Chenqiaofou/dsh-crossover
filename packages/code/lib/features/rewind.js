@@ -212,6 +212,24 @@ export function start(ctx, env, { warmUp = WARM_UP } = {}) {
   })
   const sum = (files, key) => files.reduce((n, f) => n + (f[key] ?? 0), 0)
 
+  const HOW_TO_GET_GIT = {
+    darwin: ['Open Terminal and run: xcode-select --install', '打开「终端」，输入 xcode-select --install 安装'],
+    win32: ['Install it from https://git-scm.com/downloads/win', '到 https://git-scm.com/downloads/win 下载安装'],
+  }
+  async function check(agent) {
+    const cannot = (en, zh) => [{ ok: false, text: l(`Undo does not work here: ${en}`, `这里不能撤销文件改动：${zh}`) }]
+    if (isRemote(ctx, agent)) return cannot('files on a remote host are not saved.', '远程电脑上的文件不存档。')
+    try {
+      const { messages, store } = await open(agent), stopped = pauseOf(storeFor(agent))
+      if (stopped) return cannot(`${stopped.reason}. It tries again within ten minutes.`, `${stopped.reason}。十分钟内会自动再试。`)
+      return [{ ok: true, text: store ? l(`Undo works, ${number(messages.length)} ${messages.length === 1 ? 'copy' : 'copies'} in this conversation`, `可以撤销文件改动，这次对话存了 ${messages.length} 份`) : l('Undo works, from your next message on', '可以撤销文件改动，从你的下一条消息开始存档') }]
+    } catch (error) {
+      if (error.missing) return cannot(`Git is not installed. ${(HOW_TO_GET_GIT[process.platform] ?? ['Install git with your package manager.'])[0]}`, `电脑上没有装 Git。${(HOW_TO_GET_GIT[process.platform] ?? ['', '用系统的软件包管理器安装 git。'])[1]}`)
+      return cannot(`${error.message}.`, `${error.zh ?? error.message}。`)
+    }
+  }
+  ctx.effect(() => { env.checks?.add(check); return () => env.checks?.delete(check) }, 'undo check')
+
   ctx.effect(() => env.registrar.add({ utilities: [
     { id: 'rewind', hint: ['[message number, or undo]', '[消息编号，或 undo]'], description: ['Put the files back as they were before one of your messages', '把文件退回到某条消息之前'], handler: rewind },
     { id: 'diff', hint: ['[file]', '[文件名]'], description: ['Show which files changed in this conversation', '看这次对话改了哪些文件'], handler: diff },

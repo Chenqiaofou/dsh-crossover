@@ -65,6 +65,7 @@ const startsWithSystem = async (session, seq) => seq !== undefined
   && (session.readEvents ? (await session.readEvents(seq, seq + 1))[0] : session.eventAt(seq))?.type === 'system/message'
 
 export function start(ctx, env, { file = join(homes().dsh, 'crossover', 'limits.json') } = {}) {
+  const l = env.l ?? (en => en)
   /** session id -> { hold, last, retried } */
   const state = new Map()
   const of = (id) => { if (!state.has(id)) state.set(id, {}); return state.get(id) }
@@ -138,10 +139,20 @@ export function start(ctx, env, { file = join(homes().dsh, 'crossover', 'limits.
     return next()
   })
 
+  const check = (agent) => {
+    const known = env.get('relayGuard') ? limits()[targetOf(agent.session)] : undefined, on = env.get('compact') && env.get('compactAt') > 0
+    if (on && !serviceFor(ctx, agent, 'compaction')?.compactRegion) return [{ ok: false, text: l('Auto-compact does not work: this DSH has no summaries.', '不能自动压缩：这个 dsh 没有压缩功能。') }]
+    const limit = limitFor(agent.session)
+    return [
+      { ok: true, text: on ? l(`Auto-compact at ${number(limit)} tokens`, `对话到 ${number(limit)} token 时自动压缩`) : l('Auto-compact is off', '自动压缩关着') },
+      ...known ? [{ text: l(`${targetOf(agent.session)} once refused or cut a conversation of about ${number(known)} tokens, so it is shortened before that. If that is wrong, delete ${file}`, `${targetOf(agent.session)} 拒收或截断过约 ${number(known)} token 的对话，所以会提前压缩。觉得不对就删掉 ${file}`) }] : [],
+    ]
+  }
+  ctx.effect(() => { env.checks?.add(check); return () => env.checks?.delete(check) }, 'compact check')
+
   // ---- relays that cut or refuse long conversations ----
 
   const otherGuard = () => { try { return [...ctx.get('loader')?.entries() ?? []].some(e => /jiyi-compact/.test(e.options?.name ?? '') && !e.disabled) } catch { return false } }
-  const l = env.l ?? (en => en)
   const tooLong = message => ({ type: 'finish', reason: { kind: 'error', failure: { code: OVERFLOW, message } } })
 
   ctx.on('llm/stream', (options, next) => {
