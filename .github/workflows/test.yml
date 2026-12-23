@@ -5,6 +5,10 @@ on:
   pull_request:
 permissions:
   contents: read
+# A newer commit replaces the ones that still wait. The Macs have a long queue.
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     strategy:
@@ -12,6 +16,9 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest, ubuntu-latest]
         node: [22, 24]
+        include:
+          - os: macos-15-intel
+            node: 24
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
