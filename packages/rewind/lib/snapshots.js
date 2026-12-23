@@ -83,7 +83,7 @@ export class Snapshots {
 
   async git(args, { input, index = this.index, timeout = this.limits.timeoutMs, work = this.root, cwd = work } = {}) {
     const file = await checkGit()
-    if (!file) throw new SnapshotError('Git is not installed', '电脑上没有装 Git')
+    if (!file) throw Object.assign(new SnapshotError('Git is not installed', '电脑上没有装 Git'), { missing: true })
     const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.toUpperCase().startsWith('GIT_')))
     Object.assign(env, {
       GIT_DIR: this.dir, GIT_WORK_TREE: work, GIT_INDEX_FILE: index, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: NOTHING, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C',

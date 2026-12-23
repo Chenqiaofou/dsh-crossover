@@ -16,6 +16,7 @@ const FEATURES = {
   compact: { load: () => import('./features/compact.js'), on: ['compact', 'relayGuard'] },
   commands: { load: () => import('./features/commands.js'), on: ['commands', 'rules', 'skills'] },
   writing: { load: () => import('./features/writing.js'), on: ['writing'] },
+  session: { load: () => import('./features/session.js'), on: ['session'] },
   rewind: { load: () => import('./features/rewind.js'), on: ['rewind'] },
   reply: { load: () => import('./features/reply.js'), on: ['reply'] },
   away: { load: () => import('./features/away.js'), on: ['awake'] },
@@ -27,7 +28,9 @@ export function apply(ctx, config = {}) {
   let registrar
   /** What the user reads follows the language of the app, which the browser half reports. */
   const l = (en, zh) => get('ui') === 'zh' ? zh : en
-  const env = { get, warn, l, config, name, get registrar() { return registrar ??= new Registrar(ctx, warn, l) } }
+  /** What /doctor asks every running feature: agent -> [{ ok, text }]; ok is undefined for a plain fact. */
+  const checks = new Set()
+  const env = { get, warn, l, config, name, checks, get registrar() { return registrar ??= new Registrar(ctx, warn, l) } }
 
   const seats = edition.features.map((id) => {
     const feature = FEATURES[id]

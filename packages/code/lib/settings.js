@@ -7,6 +7,7 @@ export const DEFAULTS = {
   rewind: { rewind: true },
   reply: { reply: true, language: 'auto', length: 'normal' },
   writing: { writing: true },
+  session: { session: true, dollar: 0 },
   away: { notify: true, sound: false, awake: false },
 }
 export const LENGTHS = ['short', 'normal', 'detailed']
@@ -16,7 +17,7 @@ async function schema() {
   let z
   // Part of DSH. Without it (in the unit tests) the settings are simply not checked.
   try { z = (await import('@deepseek-ai/schemastery')).default } catch { return undefined }
-  const number = { compactAt: () => z.natural(), compactKeep: () => z.natural() }
+  const number = { compactAt: () => z.natural(), compactKeep: () => z.natural(), dollar: () => z.number() }
   const fields = {}
   for (const [key, value] of Object.entries(defaults)) {
     const type = number[key]?.() ?? (key === 'length' ? z.union(LENGTHS) : typeof value === 'boolean' ? z.boolean() : z.string())
@@ -26,6 +27,8 @@ async function schema() {
   }
   // Changing these restarts the plugin, which is fine: they are edited by hand.
   if (edition.features.includes('commands')) { fields.tools = z.array(z.string()); fields.allow = z.array(z.string()) }
+  // Your own prices: { model: [currency, input, output, cache read, cache write] }, per million tokens.
+  if (edition.features.includes('session') && z.dict) fields.prices = z.dict(z.array(z.any()))
   return z.object(fields)
 }
 export const Config = await schema()

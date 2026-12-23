@@ -32,6 +32,9 @@ export function scan(roots) {
   return { files, signature: files.map(f => `${f.path}|${f.stamp}`).join('\n') }
 }
 
+/** Bundled prompts come in both languages, so what appears in the conversation is in the user's own. */
+export const inLanguage = (body, chinese) => { const [english, other] = body.split(/^<!-- 中文 -->\n/m); return chinese && other ? other : english }
+
 const oneLine = v => typeof v === 'string' && v.trim() ? v.trim().replace(/\s+/g, ' ') : undefined
 
 export function load(path, tool = 'claude') {
