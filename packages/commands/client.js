@@ -209,7 +209,7 @@ function BackPanel({ t, store, messageId }) {
   const act = async (action) => { setBusy(true); const r = await store.ask(action, action === 'rewind' ? messageId : undefined); setDone(action === 'undo' && !r.problem ? undefined : r); if (action === 'undo') setPlan(await store.ask('preview', messageId)); setBusy(false); await store.load() }
   const note = text => h('div', { className: 'dcx-note', style: { marginTop: 8 } }, text)
   return h(React.Fragment, null, h('div', { className: 'dcx-title' }, t('back.title')),
-    done ? h(React.Fragment, null, note(done.problem ?? t('back.done')), !done.problem && h('button', { type: 'button', className: 'dcx-btn dcx-full', disabled: busy, onClick: () => act('undo') }, t('back.undo')))
+    done ? h(React.Fragment, null, note(done.problem ?? t('back.done')), done.left?.length > 0 && note(t('answer.left', { count: done.left.length })), !done.problem && h('button', { type: 'button', className: 'dcx-btn dcx-full', disabled: busy, onClick: () => act('undo') }, t('back.undo')))
       : !plan ? note(t('back.loading')) : plan.problem ? note(plan.problem) : !plan.total ? note(t('back.none'))
         : h(React.Fragment, null,
           h(FileList, { files: plan.files, total: plan.total, t, end: f => h('span', { className: f.change === 'gone' ? 'dcx-del' : f.change === 'back' ? 'dcx-add' : 'dcx-note' }, t(`back.${f.change}`)) }),
