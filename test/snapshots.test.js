@@ -166,8 +166,9 @@ test('copies recover from a lock that was left behind', async (t) => {
   writeFileSync(`${store.index}.lock`, ''); put('a', '2')
   assert.equal((await store.before(s1)).n, 2)
   writeFileSync(`${store.index}.lock`, '')
-  await assert.rejects(store.git(['-c', 'alias.wait=!sleep 2', 'wait'], { timeout: 200 }), /too long/)
+  await assert.rejects(store.git(['-c', 'alias.wait=!sleep 1', 'wait'], { timeout: 200 }), /too long/)
   assert.ok(!existsSync(`${store.index}.lock`))
+  if (process.platform === 'win32') await new Promise(done => setTimeout(done, 3000)) // what Git had started goes on there, and keeps the folder
   assert.equal((await store.before(s1)).n, 3)
 })
 
