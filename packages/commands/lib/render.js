@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { projectRoot } from './tools.js'
-import { argumentSubstituter, codexSubstitute, fileReferences, geminiSegments, opencodeSubstituter, segments, shellAllowed, shellQuote, shellRules, simpleCommands } from './template.js'
+import { argumentSubstituter, codexSubstitute, fileReferences, forPowershell, geminiSegments, opencodeSubstituter, segments, shellAllowed, shellQuote, shellRules, simpleCommands } from './template.js'
 
 const MAX_FILE = 64 * 1024
 const MAX_FILES = 20
@@ -61,7 +61,7 @@ function expand(command, args, env) {
     return {
       used: body.includes('{{args}}'), fallback: `/${command.name} ${args}`,
       parts: geminiSegments(body).map(p => p.kind === 'text' ? { ...p, text: p.text.replaceAll('{{args}}', () => args) }
-        : p.kind === 'shell' ? { ...p, command: p.command.replaceAll('{{args}}', () => shellQuote(args)) } : p),
+        : p.kind === 'shell' ? { ...p, command: p.command.replaceAll('{{args}}', () => shellQuote(args, env.powershell)) } : p),
     }
   }
   // These three send the file as written.
@@ -80,7 +80,7 @@ function expand(command, args, env) {
  * @param command - loaded command file
  * @param rawArgs - text typed after the command name
  * @param env - { cwd, sessionId, run(command) -> { exitCode, output }, allow, approved } ; run is absent when shell is
- *   unavailable, allow holds the rules from the settings, approved holds the exact commands the user just agreed to
+ *   unavailable, powershell says that run() uses PowerShell, allow holds the rules from the settings, approved holds the exact commands the user just agreed to
  */
 export async function renderCommand(command, rawArgs, env) {
   const { l = en => en } = env
@@ -91,7 +91,7 @@ export async function renderCommand(command, rawArgs, env) {
   const wanted = parts.filter(p => p.kind === 'shell').map(p => p.command)
   if (wanted.length && !env.run) throw new CommandError(l(`/${command.name} runs shell commands, and ${env.whyNoShell ?? 'no shell is available here'}. Nothing was sent.`, `/${command.name} 要运行终端命令，但${env.whyNoShell ?? '这里没有终端'}。什么都没有发出去。`))
   const settings = shellRules(env.allow)
-  const uncovered = wanted.filter(c => !env.approved?.has(c) && !shellAllowed(c, rules) && !shellAllowed(c, settings))
+  const uncovered = wanted.filter(c => !env.approved?.has(c) && !shellAllowed(c, rules, env.powershell) && !shellAllowed(c, settings, env.powershell))
   if (uncovered.length) {
     const own = command.tool === undefined || command.tool === 'claude' || command.tool === 'dsh'
     const allow = `/${env.allowName ?? 'allow'}`, rule = `allowed-tools: Bash(${suggestion(uncovered[0])}:*)`
@@ -110,9 +110,10 @@ export async function renderCommand(command, rawArgs, env) {
       prompt += content === undefined ? part.text : `<file path=${JSON.stringify(part.path)}>\n${content}\n</file>`
       continue
     }
-    const { exitCode, output, problem } = await env.run(part.command)
+    const { command: line, mayFail } = env.powershell ? forPowershell(part.command) : { command: part.command }
+    const { exitCode, output, problem } = await env.run(line)
     const last = part.command.split(/&&|\|\||[;|\n]/).at(-1).trim()
-    if (problem || (exitCode !== 0 && !(exitCode === 1 && EXIT_ONE_IS_FINE.test(last)))) {
+    if (problem || (exitCode !== 0 && !mayFail && !(exitCode === 1 && EXIT_ONE_IS_FINE.test(last)))) {
       throw new CommandError([l(`/${command.name} stopped: a shell command failed (${problem ?? `exit code ${exitCode}`}).`, `/${command.name} 停下了：有个终端命令失败了（${problem ?? `退出码 ${exitCode}`}）。`), part.command, clip(output, 2000), l('Nothing was sent.', '什么都没有发出去。')].join('\n'))
     }
     prompt += clip(output.replace(/\s+$/, ''), MAX_OUTPUT)

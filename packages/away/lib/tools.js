@@ -49,16 +49,16 @@ export const TOOLS = {
   cline: { title: 'Cline', commands: [], userCommands: () => [] },
 }
 
-/** Tools the settings leave on. DSH's own folders are always read. */
-export const enabledTools = list => Object.keys(TOOLS).filter(id => id === 'dsh' || !Array.isArray(list) || list.includes(id))
+/** Tools the settings leave on. DSH's own folders are always read. DSH hands over an empty list when nothing is set, which means all of them. */
+export const enabledTools = list => Object.keys(TOOLS).filter(id => id === 'dsh' || !Array.isArray(list) || !list.length || list.includes(id))
 
 /** On Windows C:\Users and c:\users are one folder, which relative() knows and === does not. */
 export const samePath = (a, b) => relative(a, b) === ''
 
-/** Closest directory at or above cwd that holds .git, else cwd. */
+/** Closest directory at or above cwd that holds .git, else cwd. A home folder kept in Git, for its settings, is not a project. */
 export function projectRoot(cwd) {
   for (let dir = resolve(cwd); ; dir = dirname(dir)) {
-    if (existsSync(join(dir, '.git'))) return dir
+    if (existsSync(join(dir, '.git'))) return samePath(dir, homedir()) ? resolve(cwd) : dir
     if (dirname(dir) === dir) return resolve(cwd)
   }
 }

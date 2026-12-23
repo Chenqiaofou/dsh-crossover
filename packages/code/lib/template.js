@@ -96,8 +96,12 @@ export function shellRules(allowedTools) {
   return rules
 }
 
-/** Split a command line on shell operators. Returns undefined when it uses anything a prefix rule cannot judge. */
-export function simpleCommands(line) {
+/**
+ * Split a command line on shell operators. Returns undefined when it uses anything a prefix rule cannot judge.
+ * @param powershell - there a backslash is an ordinary character, and curly quotes are quotes
+ */
+export function simpleCommands(line, powershell = false) {
+  if (powershell && /[\u2018-\u201e]/.test(line)) return undefined
   const parts = []
   let current = '', quote = ''
   // Harmless redirections, removed before looking for real ones.
@@ -105,7 +109,7 @@ export function simpleCommands(line) {
   for (let i = 0; i < text.length; i++) {
     const c = text[i]
     if (quote === "'") { if (c === "'") quote = ''; current += c; continue }
-    if (c === '\\') { current += c + (text[++i] ?? ''); continue }
+    if (c === '\\' && !powershell) { current += c + (text[++i] ?? ''); continue }
     if (c === '`' || (c === '$' && /[({]/.test(text[i + 1] ?? ''))) return undefined
     if (quote) { if (c === quote) quote = ''; current += c; continue }
     if (c === '"' || c === "'") { quote = c; current += c; continue }
@@ -119,9 +123,9 @@ export function simpleCommands(line) {
 }
 
 /** Whether every part of a command line is covered by the file's own allowed-tools. */
-export function shellAllowed(line, rules) {
+export function shellAllowed(line, rules, powershell = false) {
   if (rules === true) return true
-  const parts = simpleCommands(line)
+  const parts = simpleCommands(line, powershell)
   if (!parts?.length) return false
   return parts.every(part => part === 'true' || rules.some((rule) => {
     const prefix = rule.endsWith(':*') ? rule.slice(0, -2) : /^[^*]* \*$/.test(rule) ? rule.slice(0, -2) : undefined
@@ -135,7 +139,7 @@ export function shellAllowed(line, rules) {
 export function fileReferences(text) {
   const plain = text.replace(/```[\s\S]*?```|`[^`\n]*`/g, s => ' '.repeat(s.length))
   return [...new Set([...plain.matchAll(/(?<=^|[\s(])@("[^"\n]+"|[^\s"`<>|]+)/g)]
-    .map(m => m[1].replace(/^"|"$/g, '').replace(/[),.;:!?]+$/, '')).filter(Boolean))]
+    .map(m => m[1].replace(/^"|"$/g, '').replace(/[),.;:!?，。；：！？、]+$/, '')).filter(Boolean))]
 }
 
 /** Top-level string entries of a TOML file, which is all a Gemini CLI command uses. */
@@ -199,5 +203,11 @@ export function geminiSegments(body) {
   return out
 }
 
-/** One shell word, whatever the text contains. */
-export const shellQuote = (text, windows = process.platform === 'win32') => windows ? `'${text.replaceAll("'", "''")}'` : `'${text.replaceAll("'", `'\\''`)}'`
+/** Two things command files often use that Windows PowerShell does not know: "|| true" at the end, and /dev/null. */
+export function forPowershell(line) {
+  const command = line.replace(/\s*\|\|\s*true\s*$/, '')
+  return { command: command.replace(/(?<=\s)(2?)>\s*\/dev\/null(?=\s|$)/g, '$1>$$null'), mayFail: command !== line }
+}
+
+/** One shell word, whatever the text contains. PowerShell also takes curly quotes for quotes. */
+export const shellQuote = (text, powershell = process.platform === 'win32') => powershell ? `'${text.replace(/['\u2018-\u201b]/g, '$&$&')}'` : `'${text.replaceAll("'", `'\\''`)}'`
