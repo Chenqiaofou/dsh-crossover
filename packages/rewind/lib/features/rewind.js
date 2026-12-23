@@ -226,7 +226,8 @@ export function start(ctx, env, { warmUp = WARM_UP } = {}) {
       if (problem) return { files: [], total: 0, added: 0, removed: 0, messages: [], answers: {}, undo: false, problem }
       const files = await store.since(messages[0].tree), all = history.filter(s => s.kind === 'answer'), answers = {}
       const now = all.length ? await store.serial(() => store.now()) : undefined
-      for (const { ids, files: changed } of all.slice(-SHOWN)) {
+      for (const { ids, files: noted, kept } of all.slice(-SHOWN)) {
+        const changed = kept ? noted.filter(([path]) => !kept.includes(path)) : noted
         const is = side => changed.filter(entry => (now.get(entry[0]) ?? '') === entry[side]).length
         const state = { total: changed.length, undo: is(2), redo: is(1), names: changed.slice(0, 12).map(entry => entry[0]) }
         for (const id of ids) answers[id] = state
