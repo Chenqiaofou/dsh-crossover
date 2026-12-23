@@ -10,7 +10,7 @@ const unquote = (s) => {
 /** Read the small YAML subset command files use: scalars, [a, b], "- item" lists and | or > blocks. */
 export function parseFrontmatter(source) {
   const text = source.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
-  const match = /^---[ \t]*\n([\s\S]*?)(?:^|\n)---[ \t]*(?:\n|$)/.exec(text)
+  const match = /^---[ \t]*\n([\s\S]*?)(?<=\n)---[ \t]*(?:\n|$)/.exec(text)
   if (!match) return { meta: {}, body: text }
   const meta = {}
   const lines = match[1].split('\n')
@@ -113,7 +113,8 @@ export function simpleCommands(line, powershell = false) {
     if (c === '`' || (c === '$' && /[({]/.test(text[i + 1] ?? ''))) return undefined
     if (quote) { if (c === quote) quote = ''; current += c; continue }
     if (c === '"' || c === "'") { quote = c; current += c; continue }
-    if (/[<>(){}]/.test(c)) return undefined
+    // $'...' and $"..." have rules of their own for where they end.
+    if (/[<>(){}]/.test(c) || (c === '$' && /['"]/.test(text[i + 1] ?? ''))) return undefined
     if (/[;&|\n]/.test(c)) { parts.push(current); current = ''; continue }
     current += c
   }

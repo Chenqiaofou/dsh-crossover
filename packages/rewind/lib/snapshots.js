@@ -4,7 +4,7 @@
  */
 import { execFile } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { accessSync, constants, existsSync, lstatSync, mkdirSync, readdirSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { accessSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { readdir, rename, rm, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { delimiter, dirname, isAbsolute, join, parse, posix } from 'node:path'
@@ -81,12 +81,12 @@ export class Snapshots {
     return result
   }
 
-  async git(args, { input, index = this.index, timeout = this.limits.timeoutMs, cwd = this.root } = {}) {
+  async git(args, { input, index = this.index, timeout = this.limits.timeoutMs, work = this.root, cwd = work } = {}) {
     const file = await checkGit()
     if (!file) throw new SnapshotError('Git is not installed', '电脑上没有装 Git')
     const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.toUpperCase().startsWith('GIT_')))
     Object.assign(env, {
-      GIT_DIR: this.dir, GIT_WORK_TREE: this.root, GIT_INDEX_FILE: index, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: NOTHING, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C',
+      GIT_DIR: this.dir, GIT_WORK_TREE: work, GIT_INDEX_FILE: index, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: NOTHING, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C',
       GIT_AUTHOR_NAME: 'dsh', GIT_AUTHOR_EMAIL: 'dsh@localhost', GIT_COMMITTER_NAME: 'dsh', GIT_COMMITTER_EMAIL: 'dsh@localhost',
     })
     return new Promise((done, fail) => {
@@ -116,9 +116,9 @@ export class Snapshots {
     // Store and restore bytes exactly: no line-ending changes, no LFS or other filters.
     writeFileSync(join(this.dir, 'info', 'attributes'), '* -text -eol -filter -ident -working-tree-encoding\n')
     for (const name of readdirSync(this.dir)) {
-      if (!name.startsWith('index-')) continue
+      if (!/^(?:index|rules)-/.test(name)) continue
       const path = join(this.dir, name)
-      try { if (Date.now() - statSync(path).mtimeMs > DAY) rmSync(path) } catch { /* another process got there first */ }
+      try { if (Date.now() - statSync(path).mtimeMs > DAY) rmSync(path, { recursive: true }) } catch { /* another process got there first */ }
     }
     this.ready = true
   }
@@ -251,10 +251,26 @@ export class Snapshots {
       const files = (await this.entries(start.tree, tree)).filter(([path, before]) => before || !unsaved.includes(path))
       // With this many files there is no button for the answer alone, but one for going back to before it.
       const large = files.length > this.limits.answerFiles
-      const note = files.length ? await this.commit({ kind: 'answer', session, parent, n, ids, ...stopped ? { stopped } : {}, ...large ? { large } : {}, files: large ? [] : files, time: Date.now() }, tree, start.commit) : undefined
+      const kept = large ? [] : await this.ignoredBefore(start.tree, files)
+      const note = files.length ? await this.commit({ kind: 'answer', session, parent, n, ids, ...stopped ? { stopped } : {}, ...large ? { large } : {}, ...kept.length ? { kept } : {}, files: large ? [] : files, time: Date.now() }, tree, start.commit) : undefined
       await this.git(['update-ref', '-d', `refs/open/${start.commit}`])
       return note
     })
+  }
+
+  /**
+   * When an answer changes the ignore rules, files that were there all along look new. The rules from before tell which.
+   * Found out now, because the rules can change again before somebody takes the answer back.
+   */
+  async ignoredBefore(tree, files) {
+    const added = files.filter(([, before]) => !before).map(([path]) => path)
+    if (!added.length || !files.some(([path, before]) => before && posix.basename(path) === '.gitignore')) return []
+    const rules = (await this.git(['ls-tree', '-r', '-z', '--name-only', '--full-tree', tree])).split('\0').filter(path => posix.basename(path) === '.gitignore')
+    const work = mkdtempSync(join(this.dir, 'rules-'))
+    try {
+      await this.write(tree, rules, work)
+      return [...await this.ignored(added, work)]
+    } finally { rmSync(work, { recursive: true, force: true }) }
   }
 
   /** @returns [[path, before, after]], where before and after are "mode hash", or "" when the file is not there */
@@ -283,9 +299,12 @@ export class Snapshots {
    * @param back - true to take back
    */
   async turn(answer, back, lineage) {
+    let kept = []
     const tree = await this.serial(async () => {
       const now = await this.now()
-      const files = answer.files.filter(([path, before, after]) => (now.get(path) ?? '') === (back ? after : before))
+      const same = answer.files.filter(([path, before, after]) => (now.get(path) ?? '') === (back ? after : before))
+      const files = same.filter(([path]) => !answer.kept?.includes(path))
+      if (back) kept = same.filter(file => !files.includes(file)).map(([path]) => path)
       if (!files.length) return undefined
       const index = `${this.index}-turn`
       try {
@@ -298,7 +317,9 @@ export class Snapshots {
         return (await this.git(['write-tree'], { index })).trim()
       } finally { rmSync(index, { force: true }) }
     })
-    return tree ? this.restore({ tree }, lineage) : { restored: [], removed: [], left: [] }
+    if (!tree) return { restored: [], removed: [], left: [] }
+    const result = await this.restore({ tree }, lineage)
+    return { ...result, left: [...result.left, ...kept] }
   }
 
   async prune() {
@@ -340,19 +361,19 @@ export class Snapshots {
     return this.git(['diff-tree', '-r', '-p', '--no-renames', '--no-ext-diff', '--no-textconv', from, to, '--', ...path === '.' ? [] : [`:(literal)${path}`]])
   }
 
-  async write(tree, paths) {
+  async write(tree, paths, work) {
     if (!paths.length) return
     const index = `${this.index}-restore`
     try {
-      await this.git(['read-tree', tree], { index })
-      await this.git(['checkout-index', '-f', '-z', '--stdin'], { index, input: paths.join('\0') + '\0', timeout: 120_000 })
+      await this.git(['read-tree', tree], { index, work })
+      await this.git(['checkout-index', '-f', '-z', '--stdin'], { index, work, input: paths.join('\0') + '\0', timeout: 120_000 })
     } finally { rmSync(index, { force: true }) }
   }
 
-  /** Which of these the project's own rules leave out, as they are now. */
-  async ignored(paths) {
+  /** Which of these the project's own rules leave out, as they are now, or as they are in another folder. */
+  async ignored(paths, work) {
     if (!paths.length) return new Set()
-    try { return new Set((await this.git(['check-ignore', '-z', '--no-index', '--stdin'], { input: paths.join('\0') + '\0' })).split('\0').filter(Boolean)) } catch (error) {
+    try { return new Set((await this.git(['check-ignore', '-z', '--no-index', '--stdin'], { work, input: paths.join('\0') + '\0' })).split('\0').filter(Boolean)) } catch (error) {
       if (error.exit === 1) return new Set() // none
       throw error
     }
