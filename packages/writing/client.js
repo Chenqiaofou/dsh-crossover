@@ -21,7 +21,8 @@ const TEXT = {
     'set.sound': 'With sound', 'set.sound.note': 'For these notifications.',
     'set.awake': 'Keep the computer awake', 'set.awake.note': 'Only while an agent works. The screen may turn off.',
     'set.reply': 'Language and length of replies', 'set.reply.note': 'A button in the message box.',
-    'set.writing': 'Writing commands', 'set.writing.note': '/translate, /polish, /summarize, /email, /explain and /save.',
+    'set.writing': 'Writing commands', 'set.writing.note': '/translate, /polish, /summarize, /email, /explain, /deep-research and /save.',
+    'set.session': 'Cost, recap and remember', 'set.session.note': '/cost, /recap, /remember and /doctor.',
     'set.commands': 'Commands, rules and skills from other tools', 'set.commands.note': 'Claude Code, Codex, Cursor, Gemini CLI, OpenCode, Windsurf and Copilot.',
   },
   zh: {
@@ -42,7 +43,8 @@ const TEXT = {
     'set.sound': '带提示音', 'set.sound.note': '发通知时响一声。',
     'set.awake': '干活时电脑不休眠', 'set.awake.note': '只在它干活时，屏幕照常可以关。',
     'set.reply': '回答的语言和长短', 'set.reply.note': '按钮在输入框里。',
-    'set.writing': '写作命令', 'set.writing.note': '/translate、/polish、/summarize、/email、/explain、/save。',
+    'set.writing': '写作命令', 'set.writing.note': '/translate、/polish、/summarize、/email、/explain、/deep-research、/save。',
+    'set.session': '花费、回顾和记住', 'set.session.note': '/cost 看花了多少，/recap 看做到哪了，/remember 记住一句话，/doctor 检查哪里不对。',
     'set.commands': '其他编程工具的命令、规则和技能', 'set.commands.note': 'Claude Code、Codex、Cursor、Gemini CLI、OpenCode、Windsurf、Copilot。',
   },
 }
@@ -325,7 +327,7 @@ function ReplyButton(props) {
 // ---- settings page ----
 /** One row per thing somebody might not want. Everything else works without being set. */
 const TOGETHER = ['commands', 'rules', 'skills']
-const SETTINGS = { compact: [['compact']], rewind: [['rewind']], away: [['notify'], ['sound', 'notify'], ['awake']], reply: [['reply']], writing: [['writing']], commands: [['commands']] }
+const SETTINGS = { compact: [['compact']], rewind: [['rewind']], away: [['notify'], ['sound', 'notify'], ['awake']], reply: [['reply']], writing: [['writing']], session: [['session']], commands: [['commands']] }
 function SettingsPage({ t, values, set }) {
   const rows = EDITION.features.flatMap(f => SETTINGS[f]).filter(([key, needs]) => typeof values[key] === 'boolean' && (!needs || values[needs]))
   const note = key => key === 'notify' && values.notify && permission() === 'denied' ? 'away.blocked' : `set.${key}.note`
