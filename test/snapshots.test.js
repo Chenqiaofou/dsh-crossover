@@ -8,7 +8,7 @@ import { findGit, forgetOldProjects, Snapshots } from '../lib/snapshots.js'
 
 function setup(t, { git = true, limits } = {}) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'dsh-snap-'))), root = join(dir, 'repo')
-  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })) // Windows waits for a Git that still runs
   mkdirSync(root)
   if (git) execFileSync('git', ['init', '-q'], { cwd: root })
   const store = new Snapshots(root, { dshHome: join(dir, 'dsh'), limits })
@@ -164,9 +164,9 @@ test('copies recover from a lock that was left behind', async (t) => {
   put('a', '1'); await store.before(s1)
   writeFileSync(`${store.index}.lock`, ''); put('a', '2')
   assert.equal((await store.before(s1)).n, 2)
-  store.limits.timeoutMs = 1
-  await assert.rejects(store.before(s1), /too long/)
-  store.limits.timeoutMs = 15_000
+  writeFileSync(`${store.index}.lock`, '')
+  await assert.rejects(store.git(['-c', 'alias.wait=!sleep 2', 'wait'], { timeout: 200 }), /too long/)
+  assert.ok(!existsSync(`${store.index}.lock`))
   assert.equal((await store.before(s1)).n, 3)
 })
 

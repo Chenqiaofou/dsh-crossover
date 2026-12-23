@@ -19,7 +19,7 @@ function folder(t) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'dsh-feat-')))
   const before = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, DSH_HOME: process.env.DSH_HOME }
   Object.assign(process.env, { HOME: join(dir, 'home'), USERPROFILE: join(dir, 'home'), DSH_HOME: join(dir, 'home/.dsh') })
-  t.after(() => { for (const [k, v] of Object.entries(before)) v === undefined ? delete process.env[k] : process.env[k] = v; rmSync(dir, { recursive: true, force: true }) })
+  t.after(() => { for (const [k, v] of Object.entries(before)) v === undefined ? delete process.env[k] : process.env[k] = v; rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) })
   mkdirSync(join(dir, 'repo/.claude/commands'), { recursive: true }); mkdirSync(join(dir, 'repo/.git')); mkdirSync(join(dir, 'home'))
   return dir
 }
