@@ -20,7 +20,7 @@ Remotes:
 
 Recent commits:
 
-!`git log --oneline -15 || true`
+!`git log --oneline -15 2>/dev/null || true`
 
 Note from the user, if any: $ARGUMENTS
 
@@ -30,3 +30,28 @@ Note from the user, if any: $ARGUMENTS
 4. Push with `git push -u origin <branch>`. Never force-push.
 5. Run `gh pr create` with a short title and a description that says what changed, why, and how it was tested. Only claim tests you ran.
 6. Give the user the link.
+<!-- 中文 -->
+把这个分支的工作开成一个合并请求（PR）。
+
+分支: !`git branch --show-current`
+
+状态：
+
+!`git status --short`
+
+远程仓库：
+
+!`git remote -v`
+
+最近的提交：
+
+!`git log --oneline -15 2>/dev/null || true`
+
+我想写进说明的话（可能没有）：$ARGUMENTS
+
+1. 找到默认分支，看完它和当前分支之间的每个提交和全部改动。
+2. 如果现在就在默认分支上，先建一个名字清楚的新分支。
+3. 有还没提交的改动，先问我要不要放进这个 PR。
+4. 用 `git push -u origin <分支名>` 推送。绝对不要强制推送。
+5. 用 `gh pr create` 创建，标题写短，说明里写改了什么、为什么改、怎么测的。只写你真的跑过的测试。
+6. 把链接给我。
