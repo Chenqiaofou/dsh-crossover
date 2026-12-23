@@ -1,6 +1,6 @@
 {
   "name": "dsh-crossover-writing",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "description": "Reply language and length, plus /translate, /polish, /summarize, /email, /explain and /save.",
   "type": "module",
   "main": "lib/index.js",
