@@ -78,6 +78,7 @@ function CompactPanel({ t, values, set, used, contextWindow, running, compactNow
   return h(React.Fragment, null,
     h('div', { className: 'dcx-title' }, t('compact.title'), h(Switch, { on: values.compact, label: t('compact.title'), onChange: v => set('compact', v) })),
     !values.compact ? h('div', { className: 'dcx-note', style: { marginTop: 8 } }, t('compact.off', { limit: K(own) })) : h(React.Fragment, null,
+      h('div', { className: 'dcx-note', style: { marginTop: 8 } }, t('compact.note')),
       h('div', { className: 'dcx-big' }, t('compact.at'),
         h('input', { type: 'number', min: 16, 'aria-label': t('compact.at'), value: typed ?? Math.round(at / 1000), onChange: e => setTyped(e.target.value), onBlur: finish, onKeyDown: (e) => { if (e.key === 'Enter') finish() } }),
         t('compact.unit')),
@@ -136,6 +137,8 @@ const FileList = ({ files, total, t, end }) => h('ul', { className: 'dcx-files' 
 function FilesButton(props) {
   const { t, sessionId, useSession } = props
   const running = useSession(s => s.running), Portal = usePortal(props)
+  // Going back with /rewind leaves a note for the agent, which is the only sign of it here.
+  const notes = props.useProjection?.('inbox')
   const [store, value] = useFiles(sessionId)
   const [problem, setProblem] = useState()
   useEffect(() => {
@@ -144,12 +147,13 @@ function FilesButton(props) {
     // The copy for a new message is taken just after it is sent.
     const timer = setTimeout(() => { void store.load() }, 2500)
     return () => clearTimeout(timer)
-  }, [store, running])
+  }, [store, running, running ? undefined : notes])
   if (!value.total && !value.undo) return null
   const undo = async () => { const r = await store.ask('undo'); setProblem(r.problem); await store.load() }
   return h(Popover, { className: 'dcx-icon dcx-head dcx-wide', place: 'below', Portal, label: t('files.label', { count: value.total }), expanded: (open) => { if (open) void store.load(); else setProblem(undefined) },
     face: h(React.Fragment, null, h(FilesIcon), value.total > 0 && value.total, value.added > 0 && h('span', { className: 'dcx-add' }, `+${K(value.added)}`), value.removed > 0 && h('span', { className: 'dcx-del' }, `−${K(value.removed)}`)) },
   h('div', { className: 'dcx-title' }, t('files.title')),
+  !value.total && h('div', { className: 'dcx-note', style: { marginTop: 8 } }, t('files.none')),
   h(FileList, { files: value.files, total: value.total, t, end: f => f.added === undefined ? h('span', { className: 'dcx-note' }, t('files.binary')) : h(React.Fragment, null, f.added > 0 && h('span', { className: 'dcx-add' }, `+${f.added}`), f.removed > 0 && h('span', { className: 'dcx-del' }, `−${f.removed}`)) }),
   problem && h('div', { className: 'dcx-note' }, problem),
   value.undo && h('button', { type: 'button', className: 'dcx-btn dcx-full', disabled: running, onClick: undo }, t('files.undo')))
@@ -190,12 +194,29 @@ function useCard(spot) {
   }, [])
   return card
 }
+/** DSH shows the changes of a file while the mouse rests on it, right over the button. The button stays on top until the mouse has left both. */
+function useAbove(card) {
+  const [above, setAbove] = useState(false)
+  useEffect(() => {
+    if (!card) return undefined
+    const enter = () => setAbove(true)
+    card.addEventListener('pointerenter', enter)
+    return () => card.removeEventListener('pointerenter', enter)
+  }, [card])
+  useEffect(() => {
+    if (!above) return undefined
+    const look = ({ target }) => { if (!card?.contains(target) && !target.closest?.('[class*="_preview"]')) setAbove(false) }
+    document.addEventListener('pointerover', look, true)
+    return () => document.removeEventListener('pointerover', look, true)
+  }, [above, card])
+  return above
+}
 /** One click takes back what an answer did to the files, another one puts it back. It sits in the card next to the line counts. */
 function AnswerButton(props) {
   const { t, sessionId, messageId, useSession } = props
   const [store, value] = useFiles(sessionId), running = useSession(s => s.running)
   const [busy, setBusy] = useState(false), [problem, setProblem] = useState()
-  const spot = useRef(null), card = useCard(spot), mark = h('span', { ref: spot, hidden: true })
+  const spot = useRef(null), card = useCard(spot), above = useAbove(card), mark = h('span', { ref: spot, hidden: true })
   useEffect(() => { if (!problem) return undefined; const timer = setTimeout(() => setProblem(undefined), 6000); return () => clearTimeout(timer) }, [problem])
   const answer = value.answers[messageId]
   // Nothing to say when no file changed, or when all of them were changed again later.
@@ -213,7 +234,7 @@ function AnswerButton(props) {
   const dom = card && reactDom()
   if (dom) {
     return h(React.Fragment, null, mark, h('style', { href: 'dsh-crossover', precedence: 'medium' }, CSS),
-      dom.createPortal(h('div', { className: 'dcx-undo', 'data-undone': !back || undefined },
+      dom.createPortal(h('div', { className: 'dcx-undo', 'data-undone': !back || undefined, 'data-above': above || undefined },
         (problem || !back) && h('span', { className: 'dcx-note', role: 'status' }, problem ?? t('answer.undone')),
         h('button', { type: 'button', disabled: busy || running, title: names, onClick: act }, h(back ? BackIcon : AgainIcon), label)), card))
   }

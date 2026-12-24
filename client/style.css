@@ -18,6 +18,7 @@
 .dcx-undo{position:absolute;top:0;right:12px;display:flex;align-items:center;justify-content:flex-end;gap:10px;height:60px;max-width:calc(100% - 120px);pointer-events:none}
 .dcx-undo>.dcx-note{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dcx-undo button{pointer-events:auto;flex:none;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 14px 0 11px;border:0;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-primary-foreground,#fff);font:inherit;font-size:13px;line-height:20px;font-weight:600;white-space:nowrap;cursor:pointer;transition:filter .12s,transform .12s}
+.dcx-undo[data-above]{z-index:101}
 .dcx-undo[data-undone] button{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
 .dcx-undo button:active:enabled{transform:scale(.97)}
 .dcx-undo button:disabled{opacity:.45;cursor:default}
