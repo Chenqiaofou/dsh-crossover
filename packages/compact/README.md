@@ -6,4 +6,4 @@ Shorten long conversations at the length you choose, with a button next to the c
 
 Click the context meter below the message box and drag. Long conversations are shortened at that length.
 
-[Everything else](https://github.com/chen256843-arch/dsh-crossover)
+[Everything else](https://github.com/Chenqiaofou/dsh-crossover)

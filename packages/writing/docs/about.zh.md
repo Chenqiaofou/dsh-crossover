@@ -6,4 +6,4 @@
 
 输入 / 可以用 /polish、/translate、/summarize、/email、/explain、/save。
 
-[全部说明](https://github.com/chen256843-arch/dsh-crossover/blob/main/README.zh-CN.md)
+[全部说明](https://github.com/Chenqiaofou/dsh-crossover/blob/main/README.zh-CN.md)

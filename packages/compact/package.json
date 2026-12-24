@@ -43,12 +43,12 @@
   "author": "Chen",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/chen256843-arch/dsh-crossover.git",
+    "url": "git+https://github.com/Chenqiaofou/dsh-crossover.git",
     "directory": "packages/compact"
   },
-  "homepage": "https://github.com/chen256843-arch/dsh-crossover#readme",
+  "homepage": "https://github.com/Chenqiaofou/dsh-crossover#readme",
   "bugs": {
-    "url": "https://github.com/chen256843-arch/dsh-crossover/issues"
+    "url": "https://github.com/Chenqiaofou/dsh-crossover/issues"
   },
   "dsh": {
     "bundle": {

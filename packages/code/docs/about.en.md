@@ -14,4 +14,4 @@ Shows up once an answer has been running for 10 seconds. Click it and get a noti
 
 Type / to see the commands you wrote for other tools. Their rules and skills count as well.
 
-[Everything else](https://github.com/chen256843-arch/dsh-crossover)
+[Everything else](https://github.com/Chenqiaofou/dsh-crossover)
