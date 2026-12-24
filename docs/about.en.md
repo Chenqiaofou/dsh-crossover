@@ -22,4 +22,4 @@ Type / to see the commands you wrote for other tools. Their rules and skills cou
 
 Type / for /polish, /translate, /summarize, /email, /explain and /save.
 
-[Everything else](https://github.com/Chenqiaofou/dsh-crossover)
+[Everything else](https://github.com/chen256843-arch/dsh-crossover)
