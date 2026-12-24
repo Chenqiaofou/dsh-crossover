@@ -9,10 +9,10 @@
 <p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/hero-zh-dark.svg"><img src="docs/hero-zh-light.svg" width="100%" alt="一镜到底看 DSH 窗口，镜头跟着鼠标走过每个按钮：文件旁边的撤销、对话长度的滑块、做完叫我、回答长短，还有别的工具的命令。"></picture></p>
 
 ```bash
-dsh plugin --profile web add github:chen256843-arch/dsh-crossover
+dsh plugin --profile web add github:Chenqiaofou/dsh-crossover
 ```
 
-`web` 换成你用的 profile（桌面版是 `desktop`），装好重启 DSH。也可以在界面里打开 **插件 → 添加插件**，填 `github:chen256843-arch/dsh-crossover`。撤销要用到 Git，电脑上没装的话，`/doctor` 会告诉你怎么装。
+`web` 换成你用的 profile（桌面版是 `desktop`），装好重启 DSH。也可以在界面里打开 **插件 → 添加插件**，填 `github:Chenqiaofou/dsh-crossover`。撤销要用到 Git，电脑上没装的话，`/doctor` 会告诉你怎么装。
 
 <p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/undo-zh-dark.svg"><img src="docs/undo-zh-light.svg" width="100%" alt="AI 把页面改乱了，点文件旁边的撤销就回来了"></picture></p>
 
@@ -52,7 +52,7 @@ dsh plugin --profile web add github:chen256843-arch/dsh-crossover
 `/cost`、`/recap`、`/remember`、`/doctor` 在前三个包里都有。除了第一个，其他的在后面加上路径：
 
 ```bash
-dsh plugin --profile web add github:chen256843-arch/dsh-crossover#path:/packages/code
+dsh plugin --profile web add github:Chenqiaofou/dsh-crossover#path:/packages/code
 ```
 
 可以同时装几个，每个按钮还是只出现一次，设置也会跟过去。
@@ -64,7 +64,7 @@ dsh plugin --profile web add github:chen256843-arch/dsh-crossover#path:/packages
 | 0.2.3 及以上 | 全部 |
 | 0.1.7 到 0.2.2 | 没有撤销按钮和通知，可以输入 `/rewind` 退回文件，其他照常 |
 
-在 macOS 上用 0.1.7、0.2.2、0.2.3、0.3.0 实际跑过，测试时用的是假模型。DSH 启动时间：装了 0.61 秒，不装 0.59 秒。Windows 和 Linux 上自动测试也通过了，但还没有人在真机上手动试过，遇到问题请[告诉我](https://github.com/chen256843-arch/dsh-crossover/issues)。
+在 macOS 上用 0.1.7、0.2.2、0.2.3、0.3.0 实际跑过，测试时用的是假模型。DSH 启动时间：装了 0.61 秒，不装 0.59 秒。Windows 和 Linux 上自动测试也通过了，但还没有人在真机上手动试过，遇到问题请[告诉我](https://github.com/Chenqiaofou/dsh-crossover/issues)。
 
 如果它帮你救回过文件，欢迎点个星，让更多人看到。
 

@@ -9,10 +9,10 @@ English · [简体中文](README.zh-CN.md)
 <p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/hero-dark.svg"><img src="docs/hero-light.svg" width="100%" alt="One take through a DSH window. The camera follows the mouse from button to button: undo next to the changed files, a slider for the length of the conversation, tell me when done, shorter answers, and the commands of other tools."></picture></p>
 
 ```bash
-dsh plugin --profile web add github:chen256843-arch/dsh-crossover
+dsh plugin --profile web add github:Chenqiaofou/dsh-crossover
 ```
 
-Use the profile you run (`desktop` for the desktop app) and restart DSH. Or open **Plugins → Add plugin** in the app and enter `github:chen256843-arch/dsh-crossover`. Undo needs Git on the computer; `/doctor` tells you if it is missing.
+Use the profile you run (`desktop` for the desktop app) and restart DSH. Or open **Plugins → Add plugin** in the app and enter `github:Chenqiaofou/dsh-crossover`. Undo needs Git on the computer; `/doctor` tells you if it is missing.
 
 <p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/undo-dark.svg"><img src="docs/undo-light.svg" width="100%" alt="An answer broke a page. One click on Undo next to the changed files puts them back"></picture></p>
 
@@ -52,7 +52,7 @@ Four more help in any conversation: `/cost` shows what you have spent, `/recap` 
 `/cost`, `/recap`, `/remember` and `/doctor` are in the first three. For any but the first, add its path:
 
 ```bash
-dsh plugin --profile web add github:chen256843-arch/dsh-crossover#path:/packages/code
+dsh plugin --profile web add github:Chenqiaofou/dsh-crossover#path:/packages/code
 ```
 
 You can install several. Each button still appears once, and your settings carry over.
@@ -64,7 +64,7 @@ You can install several. Each button still appears once, and your settings carry
 | 0.2.3 and later | Everything |
 | 0.1.7 to 0.2.2 | No undo button and no notifications. Type `/rewind` to put files back. The rest works. |
 
-Checked on macOS with 0.1.7, 0.2.2, 0.2.3 and 0.3.0, using a stand-in for the model. Starting DSH took 0.61 s with the plugin and 0.59 s without. The automated tests also run on Windows and Linux, but nobody has tried it there by hand yet. If something is off, [open an issue](https://github.com/chen256843-arch/dsh-crossover/issues).
+Checked on macOS with 0.1.7, 0.2.2, 0.2.3 and 0.3.0, using a stand-in for the model. Starting DSH took 0.61 s with the plugin and 0.59 s without. The automated tests also run on Windows and Linux, but nobody has tried it there by hand yet. If something is off, [open an issue](https://github.com/Chenqiaofou/dsh-crossover/issues).
 
 If it has saved your files once, a star helps others find it.
 

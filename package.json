@@ -47,11 +47,11 @@
   "author": "Chen",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/chen256843-arch/dsh-crossover.git"
+    "url": "git+https://github.com/Chenqiaofou/dsh-crossover.git"
   },
-  "homepage": "https://github.com/chen256843-arch/dsh-crossover#readme",
+  "homepage": "https://github.com/Chenqiaofou/dsh-crossover#readme",
   "bugs": {
-    "url": "https://github.com/chen256843-arch/dsh-crossover/issues"
+    "url": "https://github.com/Chenqiaofou/dsh-crossover/issues"
   },
   "scripts": {
     "build": "node scripts/build.js",
