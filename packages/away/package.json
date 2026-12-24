@@ -1,6 +1,6 @@
 {
   "name": "dsh-crossover-away",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "A notification when the agent is done or needs you, and a computer that stays awake while it works.",
   "type": "module",
   "main": "lib/index.js",
