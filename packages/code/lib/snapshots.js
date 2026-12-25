@@ -23,7 +23,7 @@ export class SnapshotError extends Error { constructor(message, zh = message) { 
 
 const tooLong = () => new SnapshotError('it took too long', '花的时间太长')
 
-const exec = promisify(execFile)
+const runFile = promisify(execFile)
 /** The full path, because Windows would otherwise prefer a git.exe that lies in the project. */
 export function findGit({ path = process.env.PATH ?? '', windows = process.platform === 'win32', exists = existsSync } = {}) {
   const folders = path.split(delimiter).map(d => d.replace(/^"|"$/g, '')).filter(isAbsolute)
@@ -35,8 +35,8 @@ let gitReady
 function checkGit() {
   return gitReady ??= (async () => {
     const file = findGit()
-    if (process.platform === 'darwin' && file === '/usr/bin/git') await exec('/usr/bin/xcode-select', ['-p'])
-    await exec(file, ['--version'], { windowsHide: true })
+    if (process.platform === 'darwin' && file === '/usr/bin/git') await runFile('/usr/bin/xcode-select', ['-p'])
+    await runFile(file, ['--version'], { windowsHide: true })
     return file
   })().catch(() => { gitReady = undefined }) // look again next time: it may have been installed since
 }
