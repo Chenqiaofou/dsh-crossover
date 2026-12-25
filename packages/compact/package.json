@@ -1,6 +1,6 @@
 {
   "name": "dsh-crossover-compact",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Shorten long conversations at the length you choose, with a button next to the context meter.",
   "type": "module",
   "main": "lib/index.js",
