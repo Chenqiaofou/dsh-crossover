@@ -65,7 +65,7 @@ test('settings count at once, and a feature that is off is not there', async (t)
 })
 
 test('an older DSH without some services keeps every other feature', async (t) => {
-  const dir = folder(t), dsh = fakeDsh() // no tokenMeter, shell, skills or webServer
+  const dir = folder(t), dsh = fakeDsh() // no tokenMeter, shell, skills or connection
   full.apply(dsh.ctx, {})
   const agent = dsh.agent(join(dir, 'repo'), { events: [{ type: 'user/message', data: { message: { content: [{ type: 'text', text: 'Hi' }] } } }] })
   await until(() => agent.names().includes('save'))
@@ -198,13 +198,12 @@ test('reply preferences', () => {
 test('the button under an answer: undo, put back, leave later edits alone, one note for the agent', async (t) => {
   const dir = folder(t), root = join(dir, 'repo'), at = f => join(root, f), read = f => readFileSync(at(f), 'utf8')
   rmSync(join(root, '.git'), { recursive: true }); execFileSync('git', ['init', '-q'], { cwd: root })
-  const routes = [], dsh = fakeDsh({ webServer: { register: (r) => { routes.push(r) } } })
+  const routes = [], dsh = fakeDsh({ connection: { fetch: { register: (r) => { routes.push(r) } } } })
   startRewind(dsh.ctx, { l: en => en, warn: (w) => { throw new Error(w) }, name: 'x', registrar: { add: () => () => {}, own: (_, id) => id } }, { warmUp: 1e6 })
   const agent = dsh.agent(root)
-  const call = async (action, more = {}, { kind = 'owner', type = 'application/json' } = {}) => {
-    const body = JSON.stringify({ session: agent.session.id, action, ...more }), res = { setHeader() {}, end(text) { this.body = JSON.parse(text) } }
-    await routes[0].handler({ method: 'POST', headers: { 'content-type': type }, async *[Symbol.asyncIterator]() { yield body } }, res, { principal: { kind } })
-    return { code: res.statusCode, ...res.body }
+  const call = async (action, more = {}, { type = 'application/json' } = {}) => {
+    const body = JSON.stringify({ session: agent.session.id, action, ...more }), res = await routes[0].fetch(new Request(`http://127.0.0.1${ROUTE}`, { method: 'POST', headers: { 'content-type': type }, body }))
+    return { code: res.status, ...await res.json() }
   }
   const turn = async (n, work, reason = 'completed') => {
     await dsh.run('agent/pre-step', { agent, step: 1, messages: [{ id: `q${n}`, content: [{ type: 'text', text: `ask ${n}` }] }] })
@@ -214,7 +213,7 @@ test('the button under an answer: undo, put back, leave later edits alone, one n
     dsh.emit('session/event', agent.session, { type: 'turn/end', data: { reason: { kind: reason } } })
   }
   writeFileSync(at('a'), '1'); writeFileSync(at('b'), '1')
-  assert.equal(routes[0].path, ROUTE); assert.equal((await call('status')).total, 0)
+  assert.equal(routes[0].path, ROUTE); assert.ok(ROUTE.startsWith('/api/'), 'behind the check DSH makes for its own calls'); assert.deepEqual(routes[0].methods, ['POST']); assert.equal((await call('status')).total, 0)
   await turn(1, () => { writeFileSync(at('a'), '2'); writeFileSync(at('b'), '2'); writeFileSync(at('c'), '2') })
   let now = await call('status')
   assert.deepEqual(now.answers.r1, { total: 3, undo: 3, redo: 0, names: ['a', 'b', 'c'] }); assert.deepEqual(now.answers['r1-1'], now.answers.r1)
@@ -250,7 +249,7 @@ test('the button under an answer: undo, put back, leave later edits alone, one n
   dsh.emit('agent/disposed', { agent }); assert.ok((await call('status')).messages.includes('q4'))
   assert.equal((await call('rewind', { message: 'q4' })).restored, 1); assert.equal(read('a'), '3'); assert.ok((await call('status')).messages.includes('q4'), 'still there, to undo it')
   assert.equal((await call('answer', { message: 'nope' })).problem !== undefined, true)
-  assert.equal((await call('status', {}, { kind: 'guest' })).code, 403); assert.equal((await call('status', {}, { type: 'text/plain' })).code, 405); assert.equal((await call('constructor')).code, 400)
+  assert.equal((await call('status', {}, { type: 'text/plain' })).code, 415); assert.equal((await call('status', { more: 'x'.repeat(5000) })).code, 413); assert.equal((await call('constructor')).code, 400)
   dsh.ctx.dispose()
 })
 

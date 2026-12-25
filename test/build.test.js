@@ -28,13 +28,14 @@ test('every package is complete, current and has its own name', () => {
 })
 
 test('the browser half only adds the buttons of its own features', () => {
-  const slotsOf = (e) => {
+  const slotsOf = (e, old = false) => {
     const added = []
     const window = { __ModuleLoader__: { load: (module) => { window.module = module } } }
     new Function('window', client(e))(window)
     const plugin = window.module.factory(() => ({ createElement() {}, Fragment: 'f' }))
     const ctx = {
-      configForms: { get: () => ({ subscribe() {}, getSnapshot: () => ({}) }) }, locale: { register() {}, bind: () => k => k }, remote: {}, effect: fn => fn(), inject() {},
+      configForms: { get: () => ({ subscribe() {}, getSnapshot: () => ({}) }) }, locale: { register() {}, bind: () => k => k }, remote: {}, effect: (fn, what) => { if (!what.endsWith('notifications')) fn() },
+      inject(names, fn) { if (!old || !names.includes('uiSession.sessionStatus')) fn(ctx) },
       slots: { inject: (name, fn) => fn(), register: (options) => { added.push(options.name) } },
     }
     plugin.apply(ctx)
@@ -45,6 +46,8 @@ test('the browser half only adds the buttons of its own features', () => {
   assert.deepEqual(by['dsh-crossover-compact'], ['conversation.composer.dock', 'plugins.bundle.config'])
   assert.deepEqual(by['dsh-crossover-commands'], ['plugins.bundle.config'])
   assert.equal(by['dsh-crossover'].length, 7)
+  const before = slotsOf(EDITIONS[0], true)
+  assert.equal(before.length, 6, 'a DSH that cannot say when it is done gets no button that promises to'); assert.ok(before.includes('conversation.chat.assistant-actions'))
   assert.ok(!by['dsh-crossover-daily'].includes('conversation.chat.user-actions'))
 })
 
