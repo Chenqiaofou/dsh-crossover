@@ -151,7 +151,7 @@ function CompactPill(props) {
 }
 
 // ---- files ----
-const ROUTE = 'dsh-crossover/files'
+const ROUTE = 'api/dsh-crossover/files'
 const EMPTY = { files: [], total: 0, added: 0, removed: 0, messages: new Set(), answers: {}, undo: false }
 /** What the host knows about the files of one conversation, shared by the header button and every message. */
 class Files {
@@ -395,7 +395,7 @@ return {
       start()
       return () => { for (const go of off) go?.() }
     }, `${ns} start`)
-    const add = (slot, options, component) => ctx.slots.inject(slot, () => ctx.slots.register({ name: slot, locale: ns, ...options }, component))
+    const add = (slot, options, component, at = ctx) => at.slots.inject(slot, () => at.slots.register({ name: slot, locale: ns, ...options }, component))
     const has = feature => EDITION.features.includes(feature), id = feature => `${ns}-${feature}`
 
     if (has('compact')) add('conversation.composer.dock', { id: id('compact'), order: 90 }, gate('compact', CompactPill))
@@ -406,9 +406,12 @@ return {
       add('conversation.chat.user-actions', { id: id('back'), order: 90 }, gate('rewind', BackButton, v => v.rewind))
     }
     if (has('away')) {
-      add('conversation.session.header.utilities', { id: id('away'), order: -10 }, gate('away', AwayButton))
       const t = ctx.locale.bind(ns)
-      ctx.inject(['sessions', 'uiSession', 'uiSession.sessionStatus'], (scoped) => { scoped.effect(() => watch(scoped, member, t), `${ns} notifications`) })
+      // DSH before 0.2.3 does not say when a conversation is done, so there the button would promise too much.
+      ctx.inject(['slots', 'sessions', 'uiSession', 'uiSession.sessionStatus'], (scoped) => {
+        scoped.effect(() => watch(scoped, member, t), `${ns} notifications`)
+        add('conversation.session.header.utilities', { id: id('away'), order: -10 }, gate('away', AwayButton), scoped)
+      })
     }
     add('plugins.bundle.config', { key: ns }, gate(undefined, SettingsPage))
   },

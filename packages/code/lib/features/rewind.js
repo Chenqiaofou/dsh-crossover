@@ -8,7 +8,7 @@ import { homes, projectRoot, samePath } from '../tools.js'
 const WAIT = 10_000
 const RETRY = 10 * 60_000
 const WARM_UP = 1500
-export const ROUTE = '/dsh-crossover/files'
+export const ROUTE = '/api/dsh-crossover/files'
 
 export function start(ctx, env, { warmUp = WARM_UP } = {}) {
   const { l } = env
@@ -287,29 +287,24 @@ export function start(ctx, env, { warmUp = WARM_UP } = {}) {
     },
   }
 
-  ctx.inject(['webServer'], (scoped) => {
-    const reply = (res, status, body) => {
-      res.statusCode = status
-      res.setHeader('content-type', 'application/json; charset=utf-8')
-      res.setHeader('cache-control', 'no-store')
-      res.end(JSON.stringify(body))
-    }
-    scoped.effect(() => scoped.webServer.register({
-      kind: 'exact', path: ROUTE, auth: 'required',
-      handler: async (req, res, peer) => {
-        // People a session is shared with can watch, but not touch the owner's files.
-        if (peer?.principal?.kind !== 'owner') return reply(res, 403, { problem: 'Only the owner can do this.' })
-        if (req.method !== 'POST' || !/^application\/json\b/i.test(String(req.headers['content-type']))) return reply(res, 405, { problem: 'Unexpected request.' })
-        let text = ''
-        for await (const part of req) { text += part; if (text.length > 4096) return reply(res, 413, { problem: 'Unexpected request.' }) }
+  /** Inside DSH's own /api. In every version it lets in only the owner, signed in, from its own page. */
+  ctx.inject(['connection'], (scoped) => {
+    const reply = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } })
+    scoped.effect(() => scoped.connection.fetch.register({
+      path: ROUTE, methods: ['POST'], requestBody: 'buffered',
+      fetch: async (request) => {
+        // A page of another site can send text, but not this type, without being asked first.
+        if (!/^application\/json\b/i.test(request.headers.get('content-type') ?? '')) return reply(415, { problem: 'Unexpected request.' })
+        const text = await request.text()
+        if (text.length > 4096) return reply(413, { problem: 'Unexpected request.' })
         let body
-        try { body = JSON.parse(text) } catch { return reply(res, 400, { problem: 'Unexpected request.' }) }
+        try { body = JSON.parse(text) } catch { return reply(400, { problem: 'Unexpected request.' }) }
         const agent = ctx.agents.list().find(a => String(a.session.id) === body?.session)
-        if (!Object.hasOwn(actions, body?.action)) return reply(res, 400, { problem: 'Unexpected request.' })
-        if (!agent) return reply(res, 200, { problem: 'This conversation is not open.', messages: [], files: [], total: 0 })
-        try { return reply(res, 200, await actions[body.action](agent, body)) } catch (error) {
+        if (!Object.hasOwn(actions, body?.action)) return reply(400, { problem: 'Unexpected request.' })
+        if (!agent) return reply(200, { problem: 'This conversation is not open.', messages: [], files: [], total: 0 })
+        try { return reply(200, await actions[body.action](agent, body)) } catch (error) {
           if (!(error instanceof SnapshotError)) env.warn(`${body.action}: ${error?.stack ?? error}`)
-          return reply(res, 200, { problem: l(`That did not work: ${error?.message ?? error}.`, `没有成功：${error?.zh ?? error?.message ?? error}。`), messages: [], files: [], total: 0 })
+          return reply(200, { problem: l(`That did not work: ${error?.message ?? error}.`, `没有成功：${error?.zh ?? error?.message ?? error}。`), messages: [], files: [], total: 0 })
         }
       },
     }), 'rewind buttons')
