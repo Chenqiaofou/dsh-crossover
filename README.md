@@ -62,9 +62,9 @@ You can install several. Each button still appears once, and your settings carry
 | DSH | What works |
 |---|---|
 | 0.2.3 and later | Everything |
-| 0.1.7 to 0.2.2 | No undo button and no notifications. Type `/rewind` to put files back. The rest works. |
+| 0.1.7 to 0.2.2 | Everything except notifications and the settings page |
 
-Checked on macOS with 0.1.7, 0.2.2, 0.2.3 and 0.3.0, using a stand-in for the model. Starting DSH took 0.61 s with the plugin and 0.59 s without. The automated tests also run on Windows and Linux, but nobody has tried it there by hand yet. If something is off, [open an issue](https://github.com/Chenqiaofou/dsh-crossover/issues).
+Checked on macOS with 0.1.7, 0.2.2, 0.2.3, 0.3.0 and the 0.4.0 preview, using a stand-in for the model. Starting DSH took 0.61 s with the plugin and 0.59 s without. The automated tests also run on Windows and Linux, but nobody has tried it there by hand yet. If something is off, [open an issue](https://github.com/Chenqiaofou/dsh-crossover/issues).
 
 If it has saved your files once, a star helps others find it.
 

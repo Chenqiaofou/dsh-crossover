@@ -62,9 +62,9 @@ dsh plugin --profile web add github:Chenqiaofou/dsh-crossover#path:/packages/cod
 | DSH | 能用什么 |
 |---|---|
 | 0.2.3 及以上 | 全部 |
-| 0.1.7 到 0.2.2 | 没有撤销按钮和通知，可以输入 `/rewind` 退回文件，其他照常 |
+| 0.1.7 到 0.2.2 | 除了通知和设置页，其他都能用 |
 
-在 macOS 上用 0.1.7、0.2.2、0.2.3、0.3.0 实际跑过，测试时用的是假模型。DSH 启动时间：装了 0.61 秒，不装 0.59 秒。Windows 和 Linux 上自动测试也通过了，但还没有人在真机上手动试过，遇到问题请[告诉我](https://github.com/Chenqiaofou/dsh-crossover/issues)。
+在 macOS 上用 0.1.7、0.2.2、0.2.3、0.3.0 和 0.4.0 预览版实际跑过，测试时用的是假模型。DSH 启动时间：装了 0.61 秒，不装 0.59 秒。Windows 和 Linux 上自动测试也通过了，但还没有人在真机上手动试过，遇到问题请[告诉我](https://github.com/Chenqiaofou/dsh-crossover/issues)。
 
 如果它帮你救回过文件，欢迎点个星，让更多人看到。
 
